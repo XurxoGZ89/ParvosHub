@@ -30,6 +30,10 @@ const CobeeConfigModal = ({ config, operaciones = [], onClose, onSaved }) => {
   const [meses, setMeses] = useState(config?.meses ?? [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
   const [fechaInicio, setFechaInicio] = useState(config?.fecha_inicio ?? mesActualKey());
   const [diaCarga, setDiaCarga] = useState(config?.dia_carga ?? DIA_CARGA_COBEE);
+  // 'fijo': carga mensual automática · 'uso': solo cuenta lo que gastas en transporte
+  const [modoTransporte, setModoTransporte] = useState(config?.transporte_modo === 'uso' ? 'uso' : 'fijo');
+  const segunUso = modoTransporte === 'uso';
+  const pasaAUso = segunUso && config?.transporte_modo !== 'uso';
   // Ajuste opcional al saldo real que marca la app de Cobee
   const [saldoRealComida, setSaldoRealComida] = useState('');
   const [saldoRealTransporte, setSaldoRealTransporte] = useState('');
@@ -37,7 +41,7 @@ const CobeeConfigModal = ({ config, operaciones = [], onClose, onSaved }) => {
   const [error, setError] = useState('');
 
   const numMeses = meses.filter(Boolean).length;
-  const totalMensual = (parseFloat(comida) || 0) + (parseFloat(transporte) || 0);
+  const totalMensual = (parseFloat(comida) || 0) + (segunUso ? 0 : (parseFloat(transporte) || 0));
 
   // Uso medio mensual de cada subcuenta (meses con gasto registrado)
   const usoMedio = useMemo(() => {
@@ -55,7 +59,28 @@ const CobeeConfigModal = ({ config, operaciones = [], onClose, onSaved }) => {
     return { comida: calc(COBEE_COMIDA), transporte: calc(COBEE_TRANSPORTE) };
   }, [operaciones, diaCarga]);
 
-  const sobranteTransporte = usoMedio.transporte !== null ? (parseFloat(transporte) || 0) - usoMedio.transporte : null;
+  // Vista previa de lo que cambia al pasar a «según uso»: cargas automáticas de
+  // transporte sin usar (se quitan) o usadas en parte (se reducen a lo gastado)
+  const previewUso = useMemo(() => {
+    if (!pasaAUso) return null;
+    const fechaDe = (op) => String(op.date).slice(0, 10);
+    const cargas = operaciones.filter(op => op.account_name === COBEE_TRANSPORTE && op.type !== 'gasto' && op.type !== 'expense'
+      && op.description === 'Carga Cobee · Transporte' && !op.cobee_vinculada_a);
+    let quitadas = 0; let reducidas = 0; let importe = 0;
+    cargas.forEach(c => {
+      const inicio = fechaDe(c);
+      const [y, m, d] = inicio.split('-').map(Number);
+      const sig = new Date(y, m, d);
+      const fin = `${sig.getFullYear()}-${String(sig.getMonth() + 1).padStart(2, '0')}-${String(sig.getDate()).padStart(2, '0')}`;
+      const usado = operaciones.filter(op => op.account_name === COBEE_TRANSPORTE && (op.type === 'gasto' || op.type === 'expense')
+        && fechaDe(op) >= inicio && fechaDe(op) < fin).reduce((s, op) => s + parseFloat(op.amount || 0), 0);
+      const cargado = parseFloat(c.amount || 0);
+      if (usado <= 0.004) { quitadas++; importe += cargado; } else if (usado < cargado - 0.004) { reducidas++; importe += cargado - usado; }
+    });
+    return { quitadas, reducidas, importe };
+  }, [pasaAUso, operaciones]);
+
+  const sobranteTransporte = !segunUso && usoMedio.transporte !== null ? (parseFloat(transporte) || 0) - usoMedio.transporte : null;
 
   const dia = parseInt(diaCarga, 10) || DIA_CARGA_COBEE;
   const periodoHoy = periodoCobee(new Date(), dia);
@@ -88,6 +113,7 @@ const CobeeConfigModal = ({ config, operaciones = [], onClose, onSaved }) => {
       const res = await api.put('/api/user/cobee', {
         comida: parseFloat(comida) || 0,
         transporte: parseFloat(transporte) || 0,
+        transporte_modo: modoTransporte,
         meses,
         fecha_inicio: fechaInicio,
         dia_carga: dia,
@@ -98,7 +124,7 @@ const CobeeConfigModal = ({ config, operaciones = [], onClose, onSaved }) => {
         const opsRes = await api.get('/api/user/operations');
         const ops = (opsRes.data || []).map(op => ({ ...op, type: op.type === 'expense' ? 'gasto' : op.type }));
         await ajustarSaldo(COBEE_COMIDA, resumenCobeePeriodo(ops, COBEE_COMIDA, new Date(), dia).saldo, saldoRealComida, 'Ocio');
-        await ajustarSaldo(COBEE_TRANSPORTE, resumenCobeePeriodo(ops, COBEE_TRANSPORTE, new Date(), dia).saldo, saldoRealTransporte, 'Movilidad');
+        if (!segunUso) await ajustarSaldo(COBEE_TRANSPORTE, resumenCobeePeriodo(ops, COBEE_TRANSPORTE, new Date(), dia).saldo, saldoRealTransporte, 'Movilidad');
       }
       onSaved(res.data);
     } catch (e) {
@@ -137,14 +163,36 @@ const CobeeConfigModal = ({ config, operaciones = [], onClose, onSaved }) => {
               )}
             </div>
             <div>
-              <label className={labelCls}><Bus className="w-3 h-3 inline mr-1" />Transporte (€/mes)</label>
+              <label className={labelCls}><Bus className="w-3 h-3 inline mr-1" />Transporte</label>
+              <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-stone-800 mb-2">
+                {[['uso', 'Según uso'], ['fijo', 'Fijo/mes']].map(([v, l]) => (
+                  <button key={v} type="button" onClick={() => setModoTransporte(v)}
+                    className={`py-1 rounded-md text-[11px] font-bold ${modoTransporte === v ? 'bg-white dark:bg-stone-700 shadow-sm text-purple-700 dark:text-purple-300' : 'text-slate-500'}`}>{l}</button>
+                ))}
+              </div>
+              {segunUso ? (
+                <p className="text-[11px] text-slate-500">No hay carga mensual. Cuando apuntes un gasto con Cobee Transporte (p. ej. una T-usual), se crea sola su carga por el mismo importe. Si no lo usas, no cuenta como ingreso.</p>
+              ) : (
+              <>
               <input type="number" step="0.01" min="0" value={transporte} onChange={(e) => setTransporte(e.target.value)} className={inputCls} />
               <p className="text-[11px] text-slate-400 mt-1">Lo que cuentas como ingreso (p. ej. 2 T-usual = 45,60 €), aunque Cobee cargue más.</p>
+              </>
+              )}
               {usoMedio.transporte !== null && (
                 <p className="text-[11px] text-slate-400 mt-1">Uso medio: {formatAmount(usoMedio.transporte)} €/mes</p>
               )}
             </div>
           </div>
+
+          {previewUso && (previewUso.quitadas > 0 || previewUso.reducidas > 0) && (
+            <div className="rounded-xl bg-purple-50 dark:bg-purple-900/20 border border-purple-100 dark:border-purple-800/40 p-3 text-xs text-purple-900 dark:text-purple-200">
+              Al guardar, las cargas de transporte que ya había se ajustan a lo que usaste:
+              {previewUso.quitadas > 0 && <> se quitan <b>{previewUso.quitadas}</b> sin usar</>}
+              {previewUso.quitadas > 0 && previewUso.reducidas > 0 && ' y'}
+              {previewUso.reducidas > 0 && <> se reducen <b>{previewUso.reducidas}</b> usadas en parte</>}
+              {' '}(−{formatAmount(previewUso.importe)} € de ingresos que no llegaste a usar).
+            </div>
+          )}
 
           <div>
             <label className={labelCls}>Meses con carga</label>
@@ -188,10 +236,12 @@ const CobeeConfigModal = ({ config, operaciones = [], onClose, onSaved }) => {
                 <label className="text-[11px] text-slate-500 block mb-1">Comida real hoy (ParvosHub: {formatAmount(saldoApp.comida)} €)</label>
                 <input type="text" inputMode="decimal" placeholder="p. ej. 69,70" value={saldoRealComida} onChange={(e) => setSaldoRealComida(e.target.value)} className={inputCls} />
               </div>
+              {!segunUso && (
               <div>
                 <label className="text-[11px] text-slate-500 block mb-1">Transporte real hoy (ParvosHub: {formatAmount(saldoApp.transporte)} €)</label>
                 <input type="text" inputMode="decimal" placeholder="—" value={saldoRealTransporte} onChange={(e) => setSaldoRealTransporte(e.target.value)} className={inputCls} />
               </div>
+              )}
             </div>
             <p className="text-[11px] text-slate-400">Se crea un movimiento «Ajuste saldo Cobee» por la diferencia (gasto en Ocio o Movilidad si tienes menos).</p>
           </div>

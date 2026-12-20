@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { resumenAhorroMes } from '../config/ahorro';
-import { COBEE_COMIDA, COBEE_TRANSPORTE, resumenCobeePeriodo } from '../config/cuentasPersonales';
+import { COBEE_COMIDA, COBEE_TRANSPORTE, esCobee, fechaISO, resumenCobeePeriodo } from '../config/cuentasPersonales';
 import {
   detectarRecurrentes, historialConceptos, huchaTotal, mediaMesesAnteriores, opsDeMes,
   patrimonioSerie, posiblesDuplicados, resumenMes, ritmoMes, saldoCuenta, saldosAcumulados,
@@ -16,7 +16,17 @@ const useResumenPersonal = ({ operaciones, y, m, cuentasSaldo, diaCarga, revisio
     const hucha = huchaTotal(operaciones);
     const periodoComida = resumenCobeePeriodo(operaciones, COBEE_COMIDA, new Date(), diaCarga);
     const periodoTransporte = resumenCobeePeriodo(operaciones, COBEE_TRANSPORTE, new Date(), diaCarga);
+    // Cobee aprovechado en el año en curso (cargado frente a usado)
+    const anio = new Date().getFullYear();
+    const cobeeAnio = (operaciones || []).filter(op => esCobee(op.account_name) && fechaISO(op.date).startsWith(`${anio}-`))
+      .reduce((acc, op) => {
+        const v = parseFloat(op.amount || 0);
+        if (op.type === 'gasto') acc.usado += v; else acc.cargado += v;
+        return acc;
+      }, { anio, cargado: 0, usado: 0 });
+    cobeeAnio.pct = cobeeAnio.cargado > 0 ? Math.min(100, (cobeeAnio.usado / cobeeAnio.cargado) * 100) : 0;
     return {
+      cobeeAnio,
       saldos,
       dinero,
       hucha,

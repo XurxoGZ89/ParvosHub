@@ -36,6 +36,8 @@ const formatConfig = (row) => ({
   transporte: parseFloat(row.transporte) || 0,
   meses: parseMeses(row.meses),
   dia_carga: row.dia_carga || 1,
+  // 'fijo': carga mensual automática · 'uso': solo se carga lo que gastas
+  transporte_modo: row.transporte_modo === 'uso' ? 'uso' : 'fijo',
   fecha_inicio: row.fecha_inicio instanceof Date
     ? `${row.fecha_inicio.getFullYear()}-${pad(row.fecha_inicio.getMonth() + 1)}`
     : String(row.fecha_inicio).slice(0, 7)
@@ -69,7 +71,8 @@ async function ensureCobeeLoads(userId) {
     if (cfg.meses[m - 1]) {
       for (const sub of SUBCUENTAS) {
         const importe = cfg[sub.key];
-        if (!importe || importe <= 0) continue;
+        const segunUso = sub.key === 'transporte' && cfg.transporte_modo === 'uso';
+        if (!segunUso && (!importe || importe <= 0)) continue;
 
         // Reservar la carga (evita duplicados incluso con peticiones concurrentes)
         const claim = await db.query(
@@ -80,6 +83,9 @@ async function ensureCobeeLoads(userId) {
           [userId, mesKey, sub.key]
         );
         if (claim.rows.length === 0) continue;
+        // Según uso: se reserva el mes (para no crear cargas atrasadas si vuelve
+        // a modo fijo) pero no se crea ingreso: lo crean los gastos de transporte.
+        if (segunUso) continue;
 
         const op = await db.query(
           `INSERT INTO user_operations
@@ -133,6 +139,7 @@ exports.updateCobeeConfig = async (req, res) => {
     const activo = req.body.activo !== false;
     const fechaInicio = req.body.fecha_inicio;
     const diaCarga = parseInt(req.body.dia_carga, 10) || 15;
+    const transporteModo = req.body.transporte_modo === 'uso' ? 'uso' : 'fijo';
 
     if (isNaN(comida) || comida < 0 || isNaN(transporte) || transporte < 0) {
       return res.status(400).json({ error: 'Los importes deben ser números positivos' });
@@ -144,9 +151,12 @@ exports.updateCobeeConfig = async (req, res) => {
       return res.status(400).json({ error: 'fecha_inicio debe tener formato YYYY-MM' });
     }
 
+    const previo = await db.query('SELECT transporte_modo FROM user_cobee_config WHERE user_id = $1', [userId]);
+    const pasaAUso = transporteModo === 'uso' && previo.rows[0]?.transporte_modo !== 'uso';
+
     const result = await db.query(
-      `INSERT INTO user_cobee_config (user_id, comida, transporte, meses, fecha_inicio, activo, dia_carga, updated_at)
-       VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, CURRENT_TIMESTAMP)
+      `INSERT INTO user_cobee_config (user_id, comida, transporte, meses, fecha_inicio, activo, dia_carga, transporte_modo, updated_at)
+       VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, CURRENT_TIMESTAMP)
        ON CONFLICT (user_id) DO UPDATE SET
          comida = EXCLUDED.comida,
          transporte = EXCLUDED.transporte,
@@ -154,12 +164,15 @@ exports.updateCobeeConfig = async (req, res) => {
          fecha_inicio = EXCLUDED.fecha_inicio,
          activo = EXCLUDED.activo,
          dia_carga = EXCLUDED.dia_carga,
+         transporte_modo = EXCLUDED.transporte_modo,
          updated_at = CURRENT_TIMESTAMP
        RETURNING *`,
-      [userId, comida, transporte, JSON.stringify(meses), `${fechaInicio}-01`, activo, diaCarga]
+      [userId, comida, transporte, JSON.stringify(meses), `${fechaInicio}-01`, activo, diaCarga, transporteModo]
     );
 
+    const ajuste = pasaAUso ? await convertirTransporteAUso(userId) : null;
     await ensureCobeeLoads(userId);
+    if (ajuste) return res.json({ ...formatConfig(result.rows[0]), ajusteTransporte: ajuste });
     res.json(formatConfig(result.rows[0]));
   } catch (error) {
     console.error('Error al guardar configuración Cobee:', error);
@@ -167,5 +180,83 @@ exports.updateCobeeConfig = async (req, res) => {
   }
 };
 
+const TRANSPORTE = 'Cobee Transporte';
+const DESC_CARGA_TRANSPORTE = 'Carga Cobee · Transporte';
+const isoDia = (d) => (d instanceof Date
+  ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  : String(d).slice(0, 10));
+
+/**
+ * Al pasar el transporte a «según uso», las cargas automáticas ya creadas se
+ * ajustan a lo que de verdad se gastó en su periodo (de la carga a la
+ * siguiente): si no se usó nada, se quita; si se usó menos, se reduce.
+ */
+async function convertirTransporteAUso(userId) {
+  const cargas = await db.query(
+    `SELECT id, date, amount FROM user_operations
+     WHERE user_id = $1 AND account_name = $2 AND type = 'income'
+       AND description = $3 AND cobee_vinculada_a IS NULL
+     ORDER BY date`,
+    [userId, TRANSPORTE, DESC_CARGA_TRANSPORTE]
+  );
+  let quitadas = 0;
+  let reducidas = 0;
+  let importeQuitado = 0;
+  for (let i = 0; i < cargas.rows.length; i++) {
+    const c = cargas.rows[i];
+    const inicio = isoDia(c.date);
+    const [y, m, d] = inicio.split('-').map(Number);
+    const sig = new Date(y, m, d); // mismo día del mes siguiente
+    const fin = isoDia(sig);
+    const uso = await db.query(
+      `SELECT COALESCE(SUM(amount), 0) AS total FROM user_operations
+       WHERE user_id = $1 AND account_name = $2 AND type = 'expense'
+         AND date >= $3 AND date < $4 AND cobee_vinculada_a IS NULL`,
+      [userId, TRANSPORTE, inicio, fin]
+    );
+    const usado = parseFloat(uso.rows[0].total) || 0;
+    const cargado = parseFloat(c.amount) || 0;
+    if (usado <= 0.004) {
+      await db.query('DELETE FROM user_operations WHERE id = $1', [c.id]);
+      quitadas++; importeQuitado += cargado;
+    } else if (usado < cargado - 0.004) {
+      await db.query('UPDATE user_operations SET amount = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2', [usado, c.id]);
+      reducidas++; importeQuitado += cargado - usado;
+    }
+  }
+  console.log(`Cobee transporte según uso (usuario ${userId}): ${quitadas} cargas quitadas, ${reducidas} reducidas`);
+  return { quitadas, reducidas, importe: Math.round(importeQuitado * 100) / 100 };
+}
+
+/**
+ * Mantiene la carga vinculada a un gasto de Cobee Transporte cuando el
+ * transporte va «según uso»: se crea, se actualiza o se borra con el gasto.
+ */
+async function sincronizarCargaTransporte(userId, op) {
+  if (!op || !op.id) return;
+  const cfg = await db.query('SELECT transporte_modo FROM user_cobee_config WHERE user_id = $1', [userId]);
+  const segunUso = cfg.rows[0]?.transporte_modo === 'uso';
+  const esGastoTransporte = op.account_name === TRANSPORTE && op.type === 'expense';
+  const existente = await db.query('SELECT id FROM user_operations WHERE cobee_vinculada_a = $1', [op.id]);
+  if (segunUso && esGastoTransporte) {
+    if (existente.rows.length) {
+      await db.query(
+        'UPDATE user_operations SET amount = $1, date = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3',
+        [op.amount, op.date, existente.rows[0].id]
+      );
+    } else {
+      await db.query(
+        `INSERT INTO user_operations (user_id, account_name, date, type, amount, description, category, cobee_vinculada_a)
+         VALUES ($1, $2, $3, 'income', $4, $5, '', $6)`,
+        [userId, TRANSPORTE, op.date, op.amount, DESC_CARGA_TRANSPORTE, op.id]
+      );
+    }
+  } else if (existente.rows.length && !esGastoTransporte) {
+    // El gasto dejó de ser de transporte Cobee: su carga ya no tiene sentido
+    await db.query('DELETE FROM user_operations WHERE cobee_vinculada_a = $1', [op.id]);
+  }
+}
+
 exports.ensureCobeeLoads = ensureCobeeLoads;
+exports.sincronizarCargaTransporte = sincronizarCargaTransporte;
 exports.COBEE_ACCOUNTS = SUBCUENTAS.map(s => s.account);

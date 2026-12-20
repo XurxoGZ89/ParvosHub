@@ -362,6 +362,10 @@ async function initDatabase() {
         END IF;
       END $$;
     `);
+    // Cobee transporte «según uso»: la carga se crea sola al registrar un gasto
+    // de transporte (mismo importe y fecha) y va vinculada a ese gasto.
+    await pool.query(`ALTER TABLE user_cobee_config ADD COLUMN IF NOT EXISTS transporte_modo VARCHAR(10) NOT NULL DEFAULT 'fijo';`);
+    await pool.query(`ALTER TABLE user_operations ADD COLUMN IF NOT EXISTS cobee_vinculada_a INTEGER REFERENCES user_operations(id) ON DELETE CASCADE;`);
     console.log('Tablas cuenta personal v2 listas');
   } catch (err) {
     console.error('Error al crear tabla:', err.message);

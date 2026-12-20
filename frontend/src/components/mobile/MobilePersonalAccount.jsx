@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Plus, PiggyBank, TrendingUp, TrendingDown, ArrowDownLeft, ArrowLeftRight, ChevronLeft, ChevronRight, ChevronDown, Trash2, Edit2, Settings, Bus, BarChart3, Utensils, Copy, CheckCircle2, Search, X } from 'lucide-react';
+import { Plus, PiggyBank, ArrowDownLeft, ArrowLeftRight, ChevronLeft, ChevronRight, ChevronDown, Trash2, Edit2, BarChart3, Copy, CheckCircle2, Search, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import MobileHeader from './MobileHeader';
 import MobileSheet from './MobileSheet';
@@ -7,13 +7,12 @@ import api from '../../lib/api';
 import useAuthStore from '../../stores/authStore';
 import { usePrivacyFormatter } from '../../utils/privacyFormatter';
 import CobeeConfigModal from '../user/CobeeConfigModal';
-import { formatoPct } from '../../config/ahorro';
 import {
   esCobee, cuentaLabel, tieneCobee, getCuentasSaldo, getCuentasDinero,
-  DIA_CARGA_COBEE, diasRestantesPeriodo, fechaCorta, fechaISO, hoyISO, estiloCobee
+  DIA_CARGA_COBEE, fechaCorta, fechaISO, hoyISO, estiloCobee
 } from '../../config/cuentasPersonales';
 import { CATEGORIAS, CLASES_COLOR, esCategoriaFija, getCategoria } from '../../config/categorias';
-import { comparar, conceptoSinEtiquetas, extraerEtiquetas, fechaRecurrente, parseImporte, tipoEsToEn } from '../../config/personal';
+import { conceptoSinEtiquetas, extraerEtiquetas, fechaRecurrente, parseImporte, tipoEsToEn } from '../../config/personal';
 import { getMesRecordado, guardarMesRecordado } from '../../utils/mesRecordado';
 import usePersonalData from '../../hooks/usePersonalData';
 import useResumenPersonal from '../../hooks/useResumenPersonal';
@@ -21,11 +20,11 @@ import FormularioOperacion from '../user/personal/FormularioOperacion';
 import AnalisisGasto from '../user/personal/AnalisisGasto';
 import Recurrentes from '../user/personal/Recurrentes';
 import RevisionMes from '../user/personal/RevisionMes';
+import TarjetasResumen from '../user/personal/TarjetasResumen';
 import { MetaWidget, MetaEditor } from '../user/personal/Meta';
-import { Delta, Etiquetas, InsigniaHoy, MiniLinea } from '../user/personal/ui';
+import { Etiquetas } from '../user/personal/ui';
 
 const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-const corto = (i) => meses[i].slice(0, 3);
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const FILTROS = [
@@ -62,7 +61,7 @@ const MobilePersonalAccount = () => {
 
   const presupuestoMes = useMemo(() => presupuestoDeMes(año, mesIdx), [presupuestoDeMes, año, mesIdx]);
   const r = useResumenPersonal({ operaciones, y: año, m: mesIdx, cuentasSaldo: cuentasUsuario, diaCarga, revision, presupuesto: presupuestoMes.valores });
-  const { resumen, anterior, media, ritmo, ahorro } = r;
+  const { resumen, media, ritmo, ahorro } = r;
   const mesRevisado = revision.mesesRevisados.includes(claveMesSel);
 
   const [vista, setVista] = useState('resumen');
@@ -123,9 +122,6 @@ const MobilePersonalAccount = () => {
     return true;
   }).sort((a, b) => fechaISO(b.date).localeCompare(fechaISO(a.date)) || b.id - a.id);
 
-  const serieP = r.patrimonioSerie;
-  const cambioPatrimonio = serieP.length > 1 ? serieP[serieP.length - 1].valor - serieP[serieP.length - 2].valor : 0;
-  const maxSerie = Math.max(1, ...ahorro.serie.map(x => Math.abs(x.neto)));
 
   const cardCls = 'bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800';
 
@@ -167,145 +163,16 @@ const MobilePersonalAccount = () => {
         </div>
 
         {vista === 'resumen' && (<>
-        {/* Hoy: patrimonio y cuentas */}
-        <div className={cardCls}>
-          <div className="flex items-center justify-between mb-1">
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Patrimonio neto</p>
-            <InsigniaHoy />
-          </div>
-          <div className="flex items-end justify-between gap-3">
-            <div>
-              <p className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">{formatAmount(r.patrimonio)}€</p>
-              <p className="text-[11px] text-slate-400"><span className={cambioPatrimonio >= 0 ? 'text-emerald-600 font-semibold' : 'text-red-500 font-semibold'}>{cambioPatrimonio > 0 ? '+' : ''}{formatAmount(cambioPatrimonio)}€</span> este mes · dinero + hucha</p>
-            </div>
-            <div className="w-24 text-emerald-500"><MiniLinea valores={serieP.map(p => p.valor)} alto={28} /></div>
-          </div>
-          <div className="grid grid-cols-2 gap-2 mt-3">
-            {cuentasUsuario
-              .map((c, i) => ({ c, saldo: r.saldos[c] || 0, i }))
-              .filter(({ saldo, i }) => !conCobee || i === 0 || Math.abs(saldo) > 0.005)
-              .map(({ c, saldo, i }) => (
-                <div key={c} className="bg-slate-50 dark:bg-slate-800 px-3 py-2 rounded-lg flex justify-between">
-                  <span className="text-xs font-medium text-slate-500">{c}{conCobee && i > 0 ? ' (sin uso)' : ''}</span>
-                  <span className="text-xs font-bold text-slate-900 dark:text-white tabular-nums">{formatAmount(saldo)}€</span>
-                </div>
-              ))}
-            <div className="bg-emerald-50 dark:bg-emerald-900/20 px-3 py-2 rounded-lg flex justify-between">
-              <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">Hucha</span>
-              <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 tabular-nums">{formatAmount(r.hucha)}€</span>
-            </div>
-          </div>
-          {conCobee && (
-            <div className="mt-2 rounded-lg bg-purple-50 dark:bg-purple-900/20 border border-purple-100 dark:border-purple-800/40 p-2">
-              <div className="flex items-center justify-between mb-1.5">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-6 h-6 rounded-md bg-gradient-to-br from-purple-500 to-violet-700 text-white text-[11px] font-extrabold flex items-center justify-center">C</span>
-                  <span className="text-xs font-bold text-slate-800 dark:text-white">Cobee</span>
-                  <span className="text-[8px] font-extrabold tracking-wider px-1.5 py-0.5 rounded-full bg-purple-600 text-white">RESTRINGIDO</span>
-                </div>
-                <button onClick={() => setShowCobeeConfig(true)} className="p-1.5 text-purple-600 active:scale-90" aria-label="Configurar Cobee"><Settings className="w-4 h-4" /></button>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {[
-                  { label: 'Comida', Icon: Utensils, p: r.periodoComida, color: '#f97316' },
-                  { label: 'Transporte', Icon: Bus, p: r.periodoTransporte, color: '#0d9488' }
-                ].map(({ label, Icon, p, color }) => (
-                  <div key={label} className="bg-white dark:bg-slate-900 rounded-md px-2.5 py-1.5">
-                    <span className="flex items-center gap-1 text-[10px] text-slate-500"><Icon className="w-3 h-3" />{label}</span>
-                    <span className="block text-xs font-bold text-slate-900 dark:text-white">{formatAmount(p.saldo)}€ <span className="font-normal text-[10px] text-slate-400">de {formatAmount(p.cargado)}€</span></span>
-                    <span className="block h-1 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden mt-1">
-                      <span className="block h-full rounded-full" style={{ width: `${p.cargado > 0 ? Math.max(0, Math.min(100, (p.saldo / p.cargado) * 100)) : 0}%`, backgroundColor: color }} />
-                    </span>
-                  </div>
-                ))}
-              </div>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1.5">
-                Periodo {fechaCorta(r.periodoComida.inicio)} – {fechaCorta(r.periodoComida.fin)} · quedan {diasRestantesPeriodo(r.periodoComida)} días · lo no usado se pierde
-              </p>
-            </div>
-          )}
-        </div>
-
-        {/* El mes */}
-        <div className={cardCls}>
-          <div className="flex items-center justify-between mb-2">
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Balance · {corto(mesIdx)}</p>
-            <span className="text-[10px] text-slate-400">vs {corto(mesIdx === 0 ? 11 : mesIdx - 1)}</span>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="bg-green-50 dark:bg-green-900/10 px-3 py-2 rounded-lg">
-              <span className="text-[10px] font-bold text-green-600 uppercase block">Ingresos</span>
-              <span className="text-sm font-bold text-green-700 tabular-nums">+{formatAmount(resumen.ingresos)}€</span>
-              <span className="block"><Delta comp={comparar(resumen.ingresos, anterior.ingresos)} malo="baja" /></span>
-              {resumen.ingresosCobee > 0 && <span className="block text-[10px] text-purple-600">Cobee +{formatAmount(resumen.ingresosCobee)}€</span>}
-            </div>
-            <div className="bg-red-50 dark:bg-red-900/10 px-3 py-2 rounded-lg">
-              <span className="text-[10px] font-bold text-red-600 uppercase block">Gastos</span>
-              <span className="text-sm font-bold text-red-700 tabular-nums">-{formatAmount(resumen.gastos)}€</span>
-              <span className="block"><Delta comp={comparar(resumen.gastos, anterior.gastos)} malo="sube" /></span>
-              {resumen.gastosCobee > 0 && <span className="block text-[10px] text-purple-600">Cobee {formatAmount(resumen.gastosCobee)}€</span>}
-            </div>
-          </div>
-          {resumen.ahorroMes > 0 && (
-            <div className="flex justify-between items-center mt-2 text-xs"><span className="text-emerald-600 font-semibold">A la hucha</span><span className="font-bold text-emerald-600 tabular-nums">-{formatAmount(resumen.ahorroMes)}€</span></div>
-          )}
-          {resumen.desdeHucha > 0 && (
-            <div className="flex justify-between items-center mt-1 text-xs text-slate-500 dark:text-slate-400"><span>Desde la hucha (no es ingreso)</span><span className="font-bold tabular-nums">+{formatAmount(resumen.desdeHucha)}€</span></div>
-          )}
-          <div className="flex justify-between items-center mt-2 pt-2 border-t border-slate-200 dark:border-slate-700">
-            <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Resultado</span>
-            <span className={`text-sm font-extrabold tabular-nums ${resumen.resultado > 0 ? 'text-teal-600' : resumen.resultado === 0 ? 'text-amber-500' : 'text-orange-500'}`}>{resumen.resultado > 0 ? '+' : ''}{formatAmount(resumen.resultado)}€</span>
-          </div>
-          {media && (
-            <p className="text-[10px] text-slate-400 mt-1 flex items-center gap-1">Media {media.n} m: gastos {formatAmount(media.gastos)}€ <Delta comp={comparar(resumen.gastos, media.gastos)} malo="sube" /></p>
-          )}
-        </div>
-
-        {/* Hucha */}
-        <div className="bg-gradient-to-r from-emerald-50 to-green-50 dark:from-emerald-950/20 dark:to-green-950/20 p-4 rounded-xl border border-emerald-200 dark:border-emerald-800">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2"><PiggyBank className="w-4 h-4 text-emerald-600" /><span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">Hucha · {corto(mesIdx)}</span></div>
-            <div className="flex items-center gap-1">
-              {ahorro.diferencia >= 0 ? <TrendingUp className="w-3.5 h-3.5 text-emerald-600" /> : <TrendingDown className="w-3.5 h-3.5 text-red-600" />}
-              <span className={`text-xs font-bold ${ahorro.diferencia >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>{ahorro.diferencia > 0 ? '+' : ''}{formatAmount(ahorro.diferencia)}€ · {formatoPct(ahorro.porcentaje)}</span>
-            </div>
-          </div>
-          <div className="flex items-baseline justify-between mt-1">
-            <p className="text-xl font-extrabold text-emerald-900 dark:text-emerald-100">{formatAmount(ahorro.saldo)}€</p>
-            <p className="text-[10px] text-emerald-700/80 dark:text-emerald-300/80">vs {corto(ahorro.mesAnterior.m)}: {formatAmount(ahorro.saldoAnterior)}€</p>
-          </div>
-          <div className="grid grid-cols-3 gap-1.5 mt-2 text-center">
-            {[
-              { label: 'Aportado', valor: `+${formatAmount(ahorro.aportado)}` },
-              { label: 'Retirado', valor: `${ahorro.retirado > 0 ? '−' : ''}${formatAmount(ahorro.retirado)}` },
-              { label: 'Neto', valor: `${ahorro.neto > 0 ? '+' : ''}${formatAmount(ahorro.neto)}` }
-            ].map(({ label, valor }) => (
-              <div key={label} className="bg-white/70 dark:bg-stone-900/50 rounded-md py-1">
-                <span className="block text-[9px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">{label}</span>
-                <span className="block text-xs font-bold text-slate-800 dark:text-slate-100">{valor}€</span>
-              </div>
-            ))}
-          </div>
-          <div className="flex items-center gap-1 h-9 mt-2" aria-label="Neto a la hucha de los últimos 6 meses">
-            {ahorro.serie.map(x => {
-              const h = Math.max(x.neto !== 0 ? 8 : 0, (Math.abs(x.neto) / maxSerie) * 50);
-              return (
-                <div key={`${x.y}-${x.m}`} className="flex-1 h-full flex flex-col">
-                  <div className="flex-1 flex items-end"><div className="w-full rounded-t-sm bg-emerald-500" style={{ height: `${x.neto > 0 ? h * 2 : 0}%` }} /></div>
-                  <div className="h-px bg-emerald-300 dark:bg-emerald-800" />
-                  <div className="flex-1 flex items-start"><div className="w-full rounded-b-sm bg-red-400" style={{ height: `${x.neto < 0 ? h * 2 : 0}%` }} /></div>
-                </div>
-              );
-            })}
-          </div>
-          <div className="flex justify-between text-[9px] text-emerald-700/70 dark:text-emerald-400/70">
-            <span>{corto(ahorro.serie[0].m)}</span><span>neto por mes</span><span>{corto(ahorro.serie[ahorro.serie.length - 1].m)}</span>
-          </div>
-          <div className="flex justify-between items-center mt-2 pt-2 border-t border-emerald-200 dark:border-emerald-800 text-xs">
-            <span className="text-emerald-800 dark:text-emerald-300">Capacidad de ahorro</span>
-            <span className="font-bold text-emerald-900 dark:text-emerald-100">{ahorro.capacidad > 0 ? '+' : ''}{formatAmount(ahorro.capacidad)}€ · {ahorro.tasa === null ? '—' : `${ahorro.tasa.toFixed(1).replace('.', ',')} %`}</span>
-          </div>
-        </div>
+        <TarjetasResumen
+          r={r}
+          ahorro={ahorro}
+          mesIdx={mesIdx}
+          cuentasUsuario={cuentasUsuario}
+          conCobee={conCobee}
+          transporteSegunUso={cobeeConfig?.transporte_modo === 'uso'}
+          formatAmount={formatAmount}
+          onCobee={() => setShowCobeeConfig(true)}
+        />
 
         {/* Presupuesto y ritmo */}
         {(() => {
@@ -506,6 +373,7 @@ const MobilePersonalAccount = () => {
             cuentasDinero={cuentasDinero}
             conCobee={conCobee}
             diaCarga={diaCarga}
+            transporteSegunUso={cobeeConfig?.transporte_modo === 'uso'}
             username={username}
             formatAmount={formatAmount}
             onGuardar={guardarOperacion}
