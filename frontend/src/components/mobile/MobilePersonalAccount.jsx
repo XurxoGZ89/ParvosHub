@@ -7,6 +7,7 @@ import api from '../../lib/api';
 import useAuthStore from '../../stores/authStore';
 import { usePrivacyFormatter } from '../../utils/privacyFormatter';
 import CobeeConfigModal from '../user/CobeeConfigModal';
+import { resumenAhorroMes, formatoPct } from '../../config/ahorro';
 import {
   COBEE_COMIDA,
   COBEE_TRANSPORTE,
@@ -138,10 +139,10 @@ const MobilePersonalAccount = () => {
       }, 0);
     const c1 = calcCuenta(cuentasUsuario[0]);
     const c2 = calcCuenta(cuentasUsuario[1]);
-    // Ingresos del mes incluyen ingresos y retiradas a cuentas principales (igual que web)
-    const ingresos = operacionesDelMes
-      .filter(op => op.type === 'ingreso' || 
-        (op.type === 'retirada-hucha' && (op.account_name === cuentasUsuario[0] || op.account_name === cuentasUsuario[1])))
+    // Ingresos del mes: solo ingresos reales. Lo que vuelve de la hucha va aparte (igual que web)
+    const ingresos = operacionesDelMes.filter(op => op.type === 'ingreso').reduce((s, op) => s + parseFloat(op.amount || 0), 0);
+    const desdeHucha = operacionesDelMes
+      .filter(op => op.type === 'retirada-hucha' && (op.account_name === cuentasUsuario[0] || op.account_name === cuentasUsuario[1]))
       .reduce((s, op) => s + parseFloat(op.amount || 0), 0);
     const gastos = operacionesDelMes.filter(op => op.type === 'gasto').reduce((s, op) => s + parseFloat(op.amount || 0), 0);
     const ahorroMes = operacionesDelMes.filter(op => (op.type === 'hucha' || op.type === 'savings') && (op.account_name === 'Ahorro' || op.account_name === null)).reduce((s, op) => s + parseFloat(op.amount || 0), 0);
@@ -151,26 +152,12 @@ const MobilePersonalAccount = () => {
     const cobeeTransporte = periodoTransporte.saldo;
     const ingresosCobee = operacionesDelMes.filter(op => op.type === 'ingreso' && esCobee(op.account_name)).reduce((s, op) => s + parseFloat(op.amount || 0), 0);
     const gastosCobee = operacionesDelMes.filter(op => op.type === 'gasto' && esCobee(op.account_name)).reduce((s, op) => s + parseFloat(op.amount || 0), 0);
-    return { cuenta1: c1, cuenta2: c2, total: c1 + c2, ingresos, gastos, ahorroMes, cobeeComida, cobeeTransporte, periodoComida, periodoTransporte, cobeeTotal: cobeeComida + cobeeTransporte, ingresosCobee, gastosCobee };
+    return { cuenta1: c1, cuenta2: c2, total: c1 + c2, ingresos, desdeHucha, gastos, ahorroMes, cobeeComida, cobeeTransporte, periodoComida, periodoTransporte, cobeeTotal: cobeeComida + cobeeTransporte, ingresosCobee, gastosCobee };
   };
 
-  // Ahorro
-  const calcularAhorro = () => {
-    const mesIdx = meses.indexOf(mesSeleccionado);
-    const filtrar = (hasta) => todasLasOperaciones.filter(op => {
-      const f = new Date(op.date);
-      return f.getFullYear() < hasta.y || (f.getFullYear() === hasta.y && f.getMonth() <= hasta.m);
-    })
-    .filter(op => {
-      const esHucha = (op.type === 'hucha' || op.type === 'savings') && (op.account_name === 'Ahorro' || op.account_name === null);
-      const esRetirada = (op.type === 'retirada-hucha' || op.type === 'savings_withdrawal') && op.account_name === 'Ahorro';
-      return esHucha || esRetirada;
-    })
-    .reduce((s, op) => s + parseFloat(op.amount || 0), 0);
-    const actual = filtrar({ y: añoSeleccionado, m: mesIdx });
-    const anterior = filtrar({ y: mesIdx === 0 ? añoSeleccionado - 1 : añoSeleccionado, m: mesIdx === 0 ? 11 : mesIdx - 1 });
-    return { actual, diferencia: actual - anterior };
-  };
+  // Ahorro (hucha + capacidad de ahorro), mismo cálculo que la web: ver config/ahorro.js
+  const calcularAhorro = () =>
+    resumenAhorroMes(todasLasOperaciones, añoSeleccionado, meses.indexOf(mesSeleccionado), { cuentasDinero: cuentasUsuario });
 
   const totales = calcularTotales();
   const ahorro = calcularAhorro();
@@ -460,30 +447,84 @@ const MobilePersonalAccount = () => {
               </div>
             )}
           </div>
-          <div className="flex justify-between items-center mt-2 pt-2 border-t border-slate-200 dark:border-slate-700">
-            <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Resultado</span>
-            <span className={`text-sm font-extrabold ${(totales.ingresos - totales.gastos - totales.ahorroMes) > 0 ? 'text-teal-600' : (totales.ingresos - totales.gastos - totales.ahorroMes) === 0 ? 'text-amber-500' : 'text-orange-500'}`}>
-              {(totales.ingresos - totales.gastos - totales.ahorroMes) > 0 ? '+' : ''}{formatAmount(totales.ingresos - totales.gastos - totales.ahorroMes)}€
-            </span>
-          </div>
+          {totales.desdeHucha > 0 && (
+            <div className="flex justify-between items-center mt-2 text-xs text-slate-500 dark:text-slate-400">
+              <span>Desde la hucha (no es ingreso)</span>
+              <span className="font-bold">+{formatAmount(totales.desdeHucha)}€</span>
+            </div>
+          )}
+          {(() => {
+            const resultado = totales.ingresos + totales.desdeHucha - totales.gastos - totales.ahorroMes;
+            return (
+              <div className="flex justify-between items-center mt-2 pt-2 border-t border-slate-200 dark:border-slate-700">
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Resultado</span>
+                <span className={`text-sm font-extrabold ${resultado > 0 ? 'text-teal-600' : resultado === 0 ? 'text-amber-500' : 'text-orange-500'}`}>
+                  {resultado > 0 ? '+' : ''}{formatAmount(resultado)}€
+                </span>
+              </div>
+            );
+          })()}
         </div>
 
-        {/* Ahorro */}
-        <div className="bg-gradient-to-r from-emerald-50 to-green-50 dark:from-emerald-950/20 dark:to-green-950/20 p-4 rounded-xl border border-emerald-200 dark:border-emerald-800">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <PiggyBank className="w-4 h-4 text-emerald-600" />
-              <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">Ahorro acumulado</span>
+        {/* Ahorro: hucha (saldo y evolución) + capacidad de ahorro */}
+        {(() => {
+          const corto = (i) => meses[i].slice(0, 3);
+          const maxSerie = Math.max(1, ...ahorro.serie.map(x => Math.abs(x.neto)));
+          return (
+            <div className="bg-gradient-to-r from-emerald-50 to-green-50 dark:from-emerald-950/20 dark:to-green-950/20 p-4 rounded-xl border border-emerald-200 dark:border-emerald-800">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <PiggyBank className="w-4 h-4 text-emerald-600" />
+                  <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">Hucha · {corto(meses.indexOf(mesSeleccionado))}</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  {ahorro.diferencia >= 0 ? <TrendingUp className="w-3.5 h-3.5 text-emerald-600" /> : <TrendingDown className="w-3.5 h-3.5 text-red-600" />}
+                  <span className={`text-xs font-bold ${ahorro.diferencia >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                    {ahorro.diferencia > 0 ? '+' : ''}{formatAmount(ahorro.diferencia)}€ · {formatoPct(ahorro.porcentaje)}
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-baseline justify-between mt-1">
+                <p className="text-xl font-extrabold text-emerald-900 dark:text-emerald-100">{formatAmount(ahorro.saldo)}€</p>
+                <p className="text-[10px] text-emerald-700/80 dark:text-emerald-300/80">vs {corto(ahorro.mesAnterior.m)}: {formatAmount(ahorro.saldoAnterior)}€</p>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 mt-2 text-center">
+                {[
+                  { label: 'Aportado', valor: `+${formatAmount(ahorro.aportado)}` },
+                  { label: 'Retirado', valor: `${ahorro.retirado > 0 ? '−' : ''}${formatAmount(ahorro.retirado)}` },
+                  { label: 'Neto', valor: `${ahorro.neto > 0 ? '+' : ''}${formatAmount(ahorro.neto)}` }
+                ].map(({ label, valor }) => (
+                  <div key={label} className="bg-white/70 dark:bg-stone-900/50 rounded-md py-1">
+                    <span className="block text-[9px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">{label}</span>
+                    <span className="block text-xs font-bold text-slate-800 dark:text-slate-100">{valor}€</span>
+                  </div>
+                ))}
+              </div>
+              <div className="flex items-center gap-1 h-9 mt-2" aria-label="Neto a la hucha de los últimos 6 meses">
+                {ahorro.serie.map(x => {
+                  const h = Math.max(x.neto !== 0 ? 8 : 0, (Math.abs(x.neto) / maxSerie) * 50);
+                  return (
+                    <div key={`${x.y}-${x.m}`} className="flex-1 h-full flex flex-col">
+                      <div className="flex-1 flex items-end"><div className="w-full rounded-t-sm bg-emerald-500" style={{ height: `${x.neto > 0 ? h * 2 : 0}%` }} /></div>
+                      <div className="h-px bg-emerald-300 dark:bg-emerald-800" />
+                      <div className="flex-1 flex items-start"><div className="w-full rounded-b-sm bg-red-400" style={{ height: `${x.neto < 0 ? h * 2 : 0}%` }} /></div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex justify-between text-[9px] text-emerald-700/70 dark:text-emerald-400/70">
+                <span>{corto(ahorro.serie[0].m)}</span><span>neto por mes</span><span>{corto(ahorro.serie[ahorro.serie.length - 1].m)}</span>
+              </div>
+              <div className="flex justify-between items-center mt-2 pt-2 border-t border-emerald-200 dark:border-emerald-800 text-xs">
+                <span className="text-emerald-800 dark:text-emerald-300">Capacidad de ahorro</span>
+                <span className="font-bold text-emerald-900 dark:text-emerald-100">
+                  {ahorro.capacidad > 0 ? '+' : ''}{formatAmount(ahorro.capacidad)}€ · {ahorro.tasa === null ? '—' : `${ahorro.tasa.toFixed(1).replace('.', ',')} %`}
+                </span>
+              </div>
+              <p className="text-[9px] text-emerald-700/70 dark:text-emerald-400/70 mt-0.5">Ingresos de dinero − gastos con dinero · sin Cobee ni retiradas</p>
             </div>
-            <div className="flex items-center gap-1">
-              {ahorro.diferencia >= 0 ? <TrendingUp className="w-3.5 h-3.5 text-emerald-600" /> : <TrendingDown className="w-3.5 h-3.5 text-red-600" />}
-              <span className={`text-xs font-bold ${ahorro.diferencia >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-                {ahorro.diferencia >= 0 ? '+' : ''}{formatAmount(ahorro.diferencia)}€
-              </span>
-            </div>
-          </div>
-          <p className="text-xl font-extrabold text-emerald-900 dark:text-emerald-100 mt-1">{formatAmount(ahorro.actual)}€</p>
-        </div>
+          );
+        })()}
 
         {/* Presupuesto vs Real */}
         {(() => {
