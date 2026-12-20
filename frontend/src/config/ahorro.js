@@ -60,6 +60,8 @@ export const agruparPorMes = (ops, cuentasDinero = []) => {
       if (cantidad >= 0) fila.aportado += cantidad;
       else fila.retirado += -cantidad;
       fila.neto += cantidad;
+    } else if (op.category === 'Ajuste' && (op.type === 'ingreso' || op.type === 'income' || op.type === 'gasto' || op.type === 'expense')) {
+      // Ajustes de saldo (cuadrar con el banco): mueven el saldo pero no son ingresos ni gastos
     } else if (op.type === 'ingreso' || op.type === 'income') {
       if (esCobee(op.account_name)) fila.ingresosCobee += cantidad;
       else fila.ingresosDinero += cantidad;
