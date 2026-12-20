@@ -103,3 +103,33 @@ exports.recategorizar = async (req, res) => {
     res.status(500).json({ error: 'Error al recategorizar' });
   }
 };
+
+// GET /api/user/categorias → { fijas: [...] | null }  (null = las de por defecto)
+exports.getCategoriasConfig = async (req, res) => {
+  try {
+    const r = await db.query('SELECT fijas FROM user_categorias_config WHERE user_id = $1', [req.user.id]);
+    res.json({ fijas: r.rows[0]?.fijas || null });
+  } catch (error) {
+    console.error('Error al cargar categorías:', error);
+    res.status(500).json({ error: 'Error al cargar categorías' });
+  }
+};
+
+// PUT /api/user/categorias  { fijas: ['Alquiler', ...] }
+exports.setCategoriasConfig = async (req, res) => {
+  try {
+    const fijas = Array.isArray(req.body?.fijas)
+      ? Array.from(new Set(req.body.fijas.map(String).filter(n => n && n.length <= 50))).slice(0, 30)
+      : null;
+    if (!fijas) return res.status(400).json({ error: 'fijas debe ser una lista' });
+    await db.query(
+      `INSERT INTO user_categorias_config (user_id, fijas, updated_at) VALUES ($1, $2::jsonb, CURRENT_TIMESTAMP)
+       ON CONFLICT (user_id) DO UPDATE SET fijas = EXCLUDED.fijas, updated_at = CURRENT_TIMESTAMP`,
+      [req.user.id, JSON.stringify(fijas)]
+    );
+    res.json({ fijas });
+  } catch (error) {
+    console.error('Error al guardar categorías:', error);
+    res.status(500).json({ error: 'Error al guardar categorías' });
+  }
+};

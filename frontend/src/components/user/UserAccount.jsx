@@ -50,12 +50,12 @@ import usePersonalData from '../../hooks/usePersonalData';
 import useResumenPersonal from '../../hooks/useResumenPersonal';
 import CobeeConfigModal from './CobeeConfigModal';
 import FormularioOperacion from './personal/FormularioOperacion';
-import GastoMes from './personal/GastoMes';
+import PresupuestoMes from './personal/PresupuestoMes';
 import Recurrentes from './personal/Recurrentes';
 import RevisionMes from './personal/RevisionMes';
 import TarjetasResumen from './personal/TarjetasResumen';
 import { MetaWidget, MetaEditor } from './personal/Meta';
-import { Etiquetas } from './personal/ui';
+import { Etiquetas, ToggleFijo } from './personal/ui';
 
 const meses = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
@@ -108,7 +108,7 @@ const UserAccount = () => {
   const presupuestoMes = useMemo(() => presupuestoDeMes(año, mesIdx), [presupuestoDeMes, año, mesIdx]);
   const r = useResumenPersonal({
     operaciones: todasLasOperaciones, y: año, m: mesIdx, cuentasSaldo: cuentasUsuario,
-    diaCarga, revision, presupuesto: presupuestoMes.valores
+    diaCarga, revision, presupuesto: presupuestoMes.valores, fijasVersion: datos.fijasVersion
   });
   const { resumen, media, ritmo, ahorro } = r;
   const operacionesDelMes = r.opsMes;
@@ -137,6 +137,7 @@ const UserAccount = () => {
   const [claveFoco, setClaveFoco] = useState(0);
   const [modalEditarPresupuesto, setModalEditarPresupuesto] = useState(false);
   const [presupuestosEditables, setPresupuestosEditables] = useState({});
+  const [fijasEditables, setFijasEditables] = useState([]);
   const [metaEditando, setMetaEditando] = useState(undefined); // undefined = cerrado, null = nueva
   const [modalCobee, setModalCobee] = useState(false);
   const tablaRef = useRef(null);
@@ -194,6 +195,7 @@ const UserAccount = () => {
   };
   const handleGuardarPresupuestos = async () => {
     await api.post(`/api/user/budgets/${año}/${mesIdx}`, { presupuestos: presupuestosEditables });
+    await datos.guardarFijas(fijasEditables);
     setModalEditarPresupuesto(false);
     await recargar();
   };
@@ -312,17 +314,18 @@ const UserAccount = () => {
       <div className="grid grid-cols-12 gap-4 lg:gap-6 p-4 lg:p-0">
         {/* Columna principal */}
         <div className="col-span-12 lg:col-span-8 space-y-4 lg:space-y-6">
-          <GastoMes
+          <PresupuestoMes
             resumen={resumen}
             media={media}
             ritmo={ritmo}
             presupuesto={presupuestoMes}
             opsMes={operacionesDelMes}
             formatAmount={formatAmount}
-            dosColumnas
+            mesIdx={mesIdx}
             onFiltrarCategoria={filtrarCategoria}
             onEditarPresupuesto={() => {
               setPresupuestosEditables(Object.fromEntries(CATEGORIAS.map(c => [c.nombre, presupuestoMes.valores[c.nombre] || 0])));
+              setFijasEditables(datos.fijas);
               setModalEditarPresupuesto(true);
             }}
           />
@@ -827,7 +830,7 @@ const UserAccount = () => {
               <div>
                 <h2 className="text-xl font-bold">Presupuesto mensual</h2>
                 <p className="text-sm text-slate-500 dark:text-slate-400">
-                  {capital(mesSeleccionado)} {año}. Los meses siguientes usarán este presupuesto hasta que lo cambies.
+                  {capital(mesSeleccionado)} {año}. Los meses siguientes usarán este presupuesto hasta que lo cambies. «Fijo» = se paga una vez al mes (alquiler, recibos…).
                 </p>
               </div>
               <button onClick={() => setModalEditarPresupuesto(false)} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full" aria-label="Cerrar"><X className="w-5 h-5" /></button>
@@ -839,7 +842,11 @@ const UserAccount = () => {
                   <div key={cat.nombre} className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-100 dark:border-slate-800">
                     <div className="flex items-center gap-3">
                       <div className={`w-9 h-9 rounded-full flex items-center justify-center ${CLASES_COLOR[cat.color]}`}><Icon className="w-4 h-4" /></div>
-                      <span className="font-semibold text-sm">{cat.nombre}{cat.fija && <span className="ml-1 text-[10px] text-slate-400">fijo</span>}</span>
+                      <span className="flex flex-col items-start gap-1">
+                        <span className="font-semibold text-sm">{cat.nombre}</span>
+                        <ToggleFijo nombre={cat.nombre} activo={fijasEditables.includes(cat.nombre)}
+                          onChange={(v) => setFijasEditables(f => (v ? [...f, cat.nombre] : f.filter(n => n !== cat.nombre)))} />
+                      </span>
                     </div>
                     <input type="text" inputMode="decimal" value={presupuestosEditables[cat.nombre] || ''} placeholder="0"
                       onChange={(e) => setPresupuestosEditables({ ...presupuestosEditables, [cat.nombre]: parseImporte(e.target.value) || 0 })}

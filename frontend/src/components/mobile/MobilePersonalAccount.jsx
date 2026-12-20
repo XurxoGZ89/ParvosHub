@@ -17,12 +17,12 @@ import { getMesRecordado, guardarMesRecordado } from '../../utils/mesRecordado';
 import usePersonalData from '../../hooks/usePersonalData';
 import useResumenPersonal from '../../hooks/useResumenPersonal';
 import FormularioOperacion from '../user/personal/FormularioOperacion';
-import GastoMes from '../user/personal/GastoMes';
+import PresupuestoMes from '../user/personal/PresupuestoMes';
 import Recurrentes from '../user/personal/Recurrentes';
 import RevisionMes from '../user/personal/RevisionMes';
 import TarjetasResumen from '../user/personal/TarjetasResumen';
 import { MetaWidget, MetaEditor } from '../user/personal/Meta';
-import { Etiquetas } from '../user/personal/ui';
+import { Etiquetas, ToggleFijo } from '../user/personal/ui';
 
 const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -60,7 +60,7 @@ const MobilePersonalAccount = () => {
   };
 
   const presupuestoMes = useMemo(() => presupuestoDeMes(año, mesIdx), [presupuestoDeMes, año, mesIdx]);
-  const r = useResumenPersonal({ operaciones, y: año, m: mesIdx, cuentasSaldo: cuentasUsuario, diaCarga, revision, presupuesto: presupuestoMes.valores });
+  const r = useResumenPersonal({ operaciones, y: año, m: mesIdx, cuentasSaldo: cuentasUsuario, diaCarga, revision, presupuesto: presupuestoMes.valores, fijasVersion: datos.fijasVersion });
   const { resumen, media, ritmo, ahorro } = r;
   const mesRevisado = revision.mesesRevisados.includes(claveMesSel);
 
@@ -72,6 +72,7 @@ const MobilePersonalAccount = () => {
   const [toast, setToast] = useState(null);
   const [showEditBudget, setShowEditBudget] = useState(false);
   const [editBudgets, setEditBudgets] = useState({});
+  const [editFijas, setEditFijas] = useState([]);
   const [showCobeeConfig, setShowCobeeConfig] = useState(false);
   const [metaEditando, setMetaEditando] = useState(undefined);
   const recurrentesRef = useRef(null);
@@ -173,15 +174,16 @@ const MobilePersonalAccount = () => {
           onCobee={() => setShowCobeeConfig(true)}
         />
 
-        <GastoMes
+        <PresupuestoMes
           resumen={resumen}
           media={media}
           ritmo={ritmo}
           presupuesto={presupuestoMes}
           opsMes={r.opsMes}
+          mesIdx={mesIdx}
           formatAmount={formatAmount}
           onFiltrarCategoria={(cat) => { setFiltro('gasto'); setBusqueda(cat); setVista('movimientos'); }}
-          onEditarPresupuesto={() => { setEditBudgets({ ...presupuestoMes.valores }); setShowEditBudget(true); }}
+          onEditarPresupuesto={() => { setEditBudgets({ ...presupuestoMes.valores }); setEditFijas(datos.fijas); setShowEditBudget(true); }}
         />
 
         <MetaWidget metas={metas} operaciones={operaciones} cuentasDinero={cuentasUsuario} formatAmount={formatAmount} username={username} onEditar={(m) => setMetaEditando(m)} />
@@ -315,7 +317,7 @@ const MobilePersonalAccount = () => {
 
       <MobileSheet isOpen={showEditBudget} onClose={() => setShowEditBudget(false)} title="Presupuesto por categoría" fullHeight>
         <div className="space-y-5">
-          <p className="text-xs text-slate-500 dark:text-slate-400">Cuánto quieres gastar como máximo en cada categoría. Los meses siguientes lo usarán hasta que lo cambies.</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Cuánto quieres gastar como máximo en cada categoría. Los meses siguientes lo usarán hasta que lo cambies. «Fijo» = se paga una vez al mes.</p>
           <div className="space-y-3">
             {CATEGORIAS.map(cat => {
               const CatIcon = cat.icon;
@@ -323,7 +325,11 @@ const MobilePersonalAccount = () => {
                 <div key={cat.nombre} className="flex items-center gap-3">
                   <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${CLASES_COLOR[cat.color]}`}><CatIcon className="w-4 h-4" /></div>
                   <div className="flex-1 min-w-0">
-                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">{cat.nombre}</label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{cat.nombre}</label>
+                      <ToggleFijo nombre={cat.nombre} activo={editFijas.includes(cat.nombre)}
+                        onChange={(v) => setEditFijas(f => (v ? [...f, cat.nombre] : f.filter(n => n !== cat.nombre)))} />
+                    </div>
                     <div className="relative">
                       <input type="text" inputMode="decimal" value={editBudgets[cat.nombre] || ''}
                         onChange={(e) => setEditBudgets({ ...editBudgets, [cat.nombre]: parseImporte(e.target.value) || 0 })}
@@ -343,6 +349,7 @@ const MobilePersonalAccount = () => {
             onClick={async () => {
               try {
                 await api.post(`/api/user/budgets/${año}/${mesIdx}`, { presupuestos: editBudgets });
+                await datos.guardarFijas(editFijas);
                 await recargar(); setShowEditBudget(false); avisar('✓ Presupuesto guardado');
               } catch (error) { avisar('Error al guardar presupuesto', 3000); }
             }}

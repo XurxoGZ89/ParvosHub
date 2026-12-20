@@ -9,7 +9,7 @@ import {
 
 // Todas las cifras de Mi Cuenta para el mes elegido, calculadas una vez y
 // compartidas por escritorio y móvil.
-const useResumenPersonal = ({ operaciones, y, m, cuentasSaldo, diaCarga, revision, presupuesto }) => {
+const useResumenPersonal = ({ operaciones, y, m, cuentasSaldo, diaCarga, revision, presupuesto, fijasVersion = 0 }) => {
   const base = useMemo(() => {
     const saldos = Object.fromEntries(cuentasSaldo.map(c => [c, saldoCuenta(operaciones, c)]));
     const dinero = cuentasSaldo.reduce((s, c) => s + saldos[c], 0);
@@ -62,7 +62,9 @@ const useResumenPersonal = ({ operaciones, y, m, cuentasSaldo, diaCarga, revisio
       recurrentesSinRegistrar, ahorro,
       avisos: duplicados.length + sinCat.length + recurrentesSinRegistrar
     };
-  }, [operaciones, y, m, cuentasSaldo, revision, presupuesto]);
+  // fijasVersion: recalcular cuando cambian las categorías fijas
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [operaciones, y, m, cuentasSaldo, revision, presupuesto, fijasVersion]);
 
   return { ...base, ...mes };
 };
