@@ -452,3 +452,41 @@ export const progresoMeta = (meta, ops, { hoy = new Date(), cuentasDinero = [] }
     alDia: necesarioMes === null ? null : ritmo >= necesarioMes - 0.005
   };
 };
+
+// ---------------------------------------------------------------------------
+// Ritmo de gasto de Cobee en el periodo (para el gráfico de la tarjeta)
+// ---------------------------------------------------------------------------
+// Devuelve el gasto acumulado por día del periodo, lo previsto a hoy si se
+// reparte la carga por igual entre todos los días, y cuánto puedes gastar al día.
+export const ritmoCobee = (ops, cuenta, periodo, { hoy = new Date() } = {}) => {
+  const inicio = new Date(`${periodo.inicio}T00:00:00Z`);
+  const fin = new Date(`${periodo.fin}T00:00:00Z`);
+  const dias = Math.round((fin - inicio) / 86400000) + 1;
+  const hoyUTC = new Date(Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate()));
+  const diaHoy = Math.min(dias, Math.max(1, Math.round((hoyUTC - inicio) / 86400000) + 1));
+  const porDia = new Array(dias).fill(0);
+  let cargado = 0;
+  (ops || []).forEach(op => {
+    if (op.account_name !== cuenta || !op.date) return;
+    const f = fechaISO(op.date);
+    if (f < periodo.inicio || f > periodo.fin) return;
+    const v = num(op.amount);
+    if (op.type === 'gasto') {
+      const i = Math.round((new Date(`${f}T00:00:00Z`) - inicio) / 86400000);
+      porDia[Math.min(dias - 1, Math.max(0, i))] += v;
+    } else {
+      cargado += v;
+    }
+  });
+  const acumulado = [];
+  porDia.reduce((s, v, i) => { acumulado[i] = s + v; return s + v; }, 0);
+  const usado = acumulado[diaHoy - 1] || 0;
+  const previsto = cargado * (diaHoy / dias);
+  const restantes = dias - diaHoy + 1;
+  return {
+    dias, diaHoy, cargado, usado, previsto,
+    acumulado: acumulado.slice(0, diaHoy),
+    diferencia: usado - previsto,
+    porDiaDisponible: restantes > 0 ? Math.max(0, cargado - usado) / restantes : 0
+  };
+};

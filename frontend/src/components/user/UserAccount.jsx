@@ -35,8 +35,7 @@ import {
   getCuentasDinero,
   DIA_CARGA_COBEE,
   fechaISO,
-  hoyISO,
-  estiloCobee
+  hoyISO
 } from '../../config/cuentasPersonales';
 import { CATEGORIAS, CLASES_COLOR, esCategoriaFija, getCategoria } from '../../config/categorias';
 import {
@@ -51,7 +50,7 @@ import usePersonalData from '../../hooks/usePersonalData';
 import useResumenPersonal from '../../hooks/useResumenPersonal';
 import CobeeConfigModal from './CobeeConfigModal';
 import FormularioOperacion from './personal/FormularioOperacion';
-import AnalisisGasto from './personal/AnalisisGasto';
+import GastoMes from './personal/GastoMes';
 import Recurrentes from './personal/Recurrentes';
 import RevisionMes from './personal/RevisionMes';
 import TarjetasResumen from './personal/TarjetasResumen';
@@ -302,6 +301,7 @@ const UserAccount = () => {
           cuentasUsuario={cuentasUsuario}
           conCobee={conCobee}
           transporteSegunUso={cobeeConfig?.transporte_modo === 'uso'}
+          operaciones={todasLasOperaciones}
           formatAmount={formatAmount}
           onCobee={() => setModalCobee(true)}
           onCuenta={(cuenta) => { setFiltros({ tipo: 'todos', categoria: 'todas', cuenta }); tablaRef.current?.scrollIntoView({ behavior: 'smooth' }); }}
@@ -311,130 +311,20 @@ const UserAccount = () => {
       <div className="grid grid-cols-12 gap-4 lg:gap-6 p-4 lg:p-0">
         {/* Columna principal */}
         <div className="col-span-12 lg:col-span-8 space-y-4 lg:space-y-6">
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 lg:gap-6">
-            {/* Presupuesto con ritmo del mes */}
-            <div className="bg-white dark:bg-stone-900 p-5 rounded-xl border border-slate-200 dark:border-stone-800 shadow-sm">
-              {(() => {
-                const valores = presupuestoMes.valores;
-                const totalBudget = CATEGORIAS.reduce((s, c) => s + (valores[c.nombre] || 0), 0);
-                const totalGastado = CATEGORIAS.reduce((s, c) => {
-                  const spent = resumen.porCategoria[c.nombre].total;
-                  return s + ((valores[c.nombre] || 0) > 0 || spent > 0 ? spent : 0);
-                }, 0);
-                const disponible = totalBudget - totalGastado;
-                const porcentajeTotal = totalBudget > 0 ? (totalGastado / totalBudget) * 100 : 0;
-                const overBudgetTotal = totalGastado > totalBudget;
-                const marca = ritmo.esActual ? ritmo.pctMes : null;
-                return (
-                  <>
-                    <div className="flex items-center justify-between mb-4">
-                      <h3 className="text-sm font-bold flex items-center gap-2"><BarChart3 className="w-4 h-4 text-slate-500" />Presupuesto · ritmo del mes</h3>
-                      <button
-                        onClick={() => {
-                          setPresupuestosEditables(Object.fromEntries(CATEGORIAS.map(c => [c.nombre, valores[c.nombre] || 0])));
-                          setModalEditarPresupuesto(true);
-                        }}
-                        className="p-1.5 hover:bg-purple-50 dark:hover:bg-purple-900/20 rounded-lg transition-colors" title="Editar presupuestos">
-                        <Edit className="w-4 h-4 text-purple-600" />
-                      </button>
-                    </div>
-                    {presupuestoMes.heredadoDe && (
-                      <p className="text-[10px] text-slate-400 -mt-2 mb-3">Usando el presupuesto de {meses[Number(presupuestoMes.heredadoDe.slice(5)) - 1]}. Edítalo solo si cambia.</p>
-                    )}
-
-                    <div className="mb-4">
-                      <div className="flex items-start justify-between mb-2">
-                        <div>
-                          <p className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">{formatAmount(totalBudget)}€</p>
-                          <p className={`text-sm font-bold ${overBudgetTotal ? 'text-red-600' : 'text-slate-500 dark:text-slate-400'}`}>
-                            {formatAmount(totalGastado)}€ <span className="text-[10px] font-medium text-slate-400">gastado</span>
-                          </p>
-                        </div>
-                        <div className="text-right">
-                          <p className={`text-lg font-extrabold ${overBudgetTotal ? 'text-red-600' : (disponible === 0 ? 'text-amber-600' : 'text-green-600')}`}>
-                            {overBudgetTotal ? '-' : ''}{formatAmount(Math.abs(disponible))}€
-                          </p>
-                          <p className="text-[10px] text-slate-400 font-medium">{overBudgetTotal ? 'sobrepasado' : (disponible === 0 ? 'exacto' : 'disponible')}</p>
-                        </div>
-                      </div>
-                      <div className="relative w-full bg-slate-100 dark:bg-slate-800 rounded-full h-3">
-                        <div className={`h-3 rounded-full transition-all duration-700 ${overBudgetTotal ? 'bg-red-500' : porcentajeTotal > (marca ?? 101) + 5 ? 'bg-amber-500' : 'bg-blue-500'}`} style={{ width: `${Math.min(porcentajeTotal, 100)}%` }} />
-                        {marca !== null && (
-                          <div className="absolute -top-1 -bottom-1 w-0.5 bg-slate-800 dark:bg-white rounded" style={{ left: `${marca}%` }} title={`Hoy: ha pasado el ${marca.toFixed(0)} % del mes`} />
-                        )}
-                      </div>
-                      <div className="flex justify-between mt-1">
-                        <span className="text-[10px] font-bold text-slate-400">{Math.round(porcentajeTotal)}%{marca !== null ? ` · mes al ${Math.round(marca)}%` : ''}</span>
-                        <span className={`text-[10px] font-bold ${overBudgetTotal ? 'text-red-500' : 'text-green-500'}`}>{overBudgetTotal ? '⚠️ Sobre presupuesto' : '✔️ Dentro del presupuesto'}</span>
-                      </div>
-                      {ritmo.esActual && (
-                        <p className={`mt-2 text-[11px] rounded-lg px-2.5 py-1.5 ${ritmo.sobrePresupuesto > 0 ? 'bg-amber-50 text-amber-800 dark:bg-amber-900/20 dark:text-amber-300' : 'bg-slate-50 text-slate-600 dark:bg-stone-800 dark:text-slate-300'}`}>
-                          Al ritmo actual cerrarás el mes en <b className="tabular-nums">~{formatAmount(ritmo.proyeccion)} €</b>
-                          {ritmo.sobrePresupuesto !== null && (ritmo.sobrePresupuesto > 0
-                            ? <> · <b>{formatAmount(ritmo.sobrePresupuesto)} € por encima</b> del presupuesto</>
-                            : <> · {formatAmount(-ritmo.sobrePresupuesto)} € por debajo del presupuesto</>)}
-                          {media && <span className="text-slate-400"> (media {formatAmount(media.gastos)} €)</span>}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-stone-800">
-                      {CATEGORIAS.map(cat => {
-                        const CatIcon = cat.icon;
-                        const budget = valores[cat.nombre] || 0;
-                        const { total: spent, cobee: spentCobee } = resumen.porCategoria[cat.nombre];
-                        if (budget === 0 && spent === 0) return null;
-                        const remaining = budget - spent;
-                        const pct = budget > 0 ? (spent / budget) * 100 : (spent > 0 ? 100 : 0);
-                        const escala = budget > 0 ? budget : spent;
-                        const pctDinero = escala > 0 ? ((spent - spentCobee) / escala) * 100 : 0;
-                        const pctCobee = escala > 0 ? (spentCobee / escala) * 100 : 0;
-                        const over = spent > budget;
-                        return (
-                          <div key={cat.nombre}>
-                            <div className="flex items-center justify-between mb-1.5">
-                              <button type="button" onClick={() => filtrarCategoria(cat.nombre)} className="flex items-center gap-2 hover:underline">
-                                <CatIcon className="w-4 h-4 text-slate-400" />
-                                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">{cat.nombre}</span>
-                                {spentCobee > 0 && <span className="text-[9px] font-semibold text-purple-600 dark:text-purple-400">incl. {formatAmount(spentCobee)}€ Cobee</span>}
-                              </button>
-                              <div className="flex items-center gap-2">
-                                <span className={`text-xs font-bold ${over ? 'text-red-600' : 'text-slate-900 dark:text-white'}`}>{formatAmount(spent)}€</span>
-                                <span className="text-[10px] text-slate-400">/ {formatAmount(budget)}€</span>
-                              </div>
-                            </div>
-                            <div className="relative w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2">
-                              <div className="absolute inset-0 rounded-full overflow-hidden flex">
-                                <div className="h-2 transition-all duration-500" style={{ width: `${Math.min(pctDinero, 100)}%`, backgroundColor: cat.hex }} />
-                                {pctCobee > 0 && (
-                                  <div className="h-2 transition-all duration-500" style={{ width: `${Math.max(0, Math.min(pctCobee, 100 - Math.min(pctDinero, 100)))}%`, ...estiloCobee(cat.hex) }} title={`Pagado con Cobee: ${formatAmount(spentCobee)}€`} />
-                                )}
-                              </div>
-                              {marca !== null && budget > 0 && !cat.fija && <div className="absolute -top-0.5 -bottom-0.5 w-px bg-slate-500/70" style={{ left: `${marca}%` }} />}
-                            </div>
-                            <div className="flex justify-between mt-0.5">
-                              <span className="text-[10px] text-slate-400">{Math.round(pct)}%</span>
-                              <span className={`text-[10px] font-bold ${over ? 'text-red-500' : (remaining === 0 ? 'text-amber-600' : 'text-green-600')}`}>
-                                {over ? `-${formatAmount(Math.abs(remaining))}€` : (remaining === 0 ? 'exacto' : `${formatAmount(remaining)}€ libre`)}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    {conCobee && resumen.gastosCobee > 0 && (
-                      <p className="flex items-center gap-1.5 text-[10px] text-slate-400 mt-3">
-                        <span className="inline-block w-5 h-2 rounded-sm" style={estiloCobee('#94a3b8')} /> Parte rayada: pagado con Cobee
-                        {ritmo.esActual && <><span className="inline-block w-px h-3 bg-slate-500 ml-2" /> hoy</>}
-                      </p>
-                    )}
-                  </>
-                );
-              })()}
-            </div>
-
-            <AnalisisGasto resumen={resumen} media={media} opsMes={operacionesDelMes} formatAmount={formatAmount} onFiltrarCategoria={filtrarCategoria} compacto />
-          </div>
+          <GastoMes
+            resumen={resumen}
+            media={media}
+            ritmo={ritmo}
+            presupuesto={presupuestoMes}
+            opsMes={operacionesDelMes}
+            formatAmount={formatAmount}
+            dosColumnas
+            onFiltrarCategoria={filtrarCategoria}
+            onEditarPresupuesto={() => {
+              setPresupuestosEditables(Object.fromEntries(CATEGORIAS.map(c => [c.nombre, presupuestoMes.valores[c.nombre] || 0])));
+              setModalEditarPresupuesto(true);
+            }}
+          />
 
           {/* Movimientos */}
           <div ref={tablaRef} className="bg-white dark:bg-stone-900 rounded-xl border border-slate-200 dark:border-stone-800 shadow-sm overflow-hidden scroll-mt-4">

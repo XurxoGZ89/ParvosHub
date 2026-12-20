@@ -9,7 +9,6 @@
 
 import {
   ShoppingCart,
-  UtensilsCrossed,
   Ticket,
   Home as HomeIcon,
   KeyRound,
@@ -23,8 +22,7 @@ import {
 
 export const CATEGORIAS = [
   { nombre: 'Alimentación', icon: ShoppingCart, color: 'amber', hex: '#f59e0b', fija: false },
-  { nombre: 'Restaurantes', icon: UtensilsCrossed, color: 'orange', hex: '#f97316', fija: false },
-  { nombre: 'Ocio', icon: Ticket, color: 'red', hex: '#ef4444', fija: false },
+  { nombre: 'Ocio', icon: Ticket, color: 'orange', hex: '#f97316', fija: false },
   { nombre: 'Hogar', icon: HomeIcon, color: 'emerald', hex: '#10b981', fija: false },
   { nombre: 'Movilidad', icon: Car, color: 'blue', hex: '#3b82f6', fija: false },
   { nombre: 'Salud', icon: HeartPulse, color: 'pink', hex: '#ec4899', fija: false },
@@ -68,7 +66,7 @@ export const CLASES_COLOR = {
 // Reglas para sugerir la categoría de movimientos antiguos a partir del concepto.
 // Solo se usan como sugerencia en «Revisión del mes»: nunca cambian nada solas.
 export const REGLAS_CATEGORIA = [
-  { categoria: 'Restaurantes', palabras: ['restaurante', 'restaurant', 'bar ', 'cafe', 'cafeteria', 'menu', 'cena', 'comida fuera', 'burger', 'pizza', 'sushi', 'kebab', 'glovo', 'just eat', 'uber eats', 'tapas', 'brunch', 'vermut', 'cerveza', 'bocadillo', 'mcdonald', 'telepizza', 'dominos', 'foodoo', 'ramen'] },
+  { categoria: 'Ocio', palabras: ['restaurante', 'restaurant', 'bar ', 'cafe', 'cafeteria', 'menu', 'cena', 'comida fuera', 'burger', 'pizza', 'sushi', 'kebab', 'glovo', 'just eat', 'uber eats', 'tapas', 'brunch', 'vermut', 'cerveza', 'bocadillo', 'mcdonald', 'telepizza', 'dominos', 'foodoo', 'ramen'] },
   { categoria: 'Suscripciones', palabras: ['netflix', 'spotify', 'hbo', 'disney', 'prime video', 'amazon prime', 'youtube', 'icloud', 'apple one', 'apple music', 'chatgpt', 'claude', 'dazn', 'filmin', 'movistar', 'suscripcion', 'patreon', 'xbox', 'playstation plus', 'nintendo online'] },
   { categoria: 'Salud', palabras: ['farmacia', 'medico', 'dentista', 'fisio', 'optica', 'gafas', 'lentillas', 'gimnasio', 'gym', 'peluqueria', 'barberia', 'psicolog', 'clinica', 'analisis'] },
   { categoria: 'Ropa', palabras: ['ropa', 'zara', 'primark', 'h&m', 'pull&bear', 'pull and bear', 'bershka', 'mango', 'uniqlo', 'shein', 'zapatillas', 'zapatos', 'camiseta', 'pantalon', 'chaqueta', 'abrigo', 'springfield', 'massimo dutti', 'lefties'] }

@@ -90,7 +90,8 @@ test('duplicados', () => {
 });
 
 test('sugerencia de categoría', () => {
-  expect(sugerirCategoria(op('2026-12-01', 'gasto', 10, 'Restaurante La Tasca', 'Ocio'))).toBe('Restaurantes');
+  expect(sugerirCategoria(op('2026-12-01', 'gasto', 10, 'Restaurante La Tasca', 'Extra'))).toBe('Ocio');
+  expect(sugerirCategoria(op('2026-12-01', 'gasto', 10, 'Restaurante La Tasca', 'Ocio'))).toBe(null);
   expect(sugerirCategoria(op('2026-12-01', 'gasto', 10, 'Netflix', 'Ocio'))).toBe('Suscripciones');
   expect(sugerirCategoria(op('2026-12-01', 'gasto', 10, 'Barcelona entradas', 'Ocio'))).toBe(null);
   expect(sugerirCategoria(op('2026-12-01', 'gasto', 10, 'Netflix', 'Recibos'))).toBe(null);

@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Plus, PiggyBank, ArrowDownLeft, ArrowLeftRight, ChevronLeft, ChevronRight, ChevronDown, Trash2, Edit2, BarChart3, Copy, CheckCircle2, Search, X } from 'lucide-react';
+import { Plus, PiggyBank, ArrowDownLeft, ArrowLeftRight, ChevronLeft, ChevronRight, Trash2, Edit2, BarChart3, Copy, CheckCircle2, Search, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import MobileHeader from './MobileHeader';
 import MobileSheet from './MobileSheet';
@@ -9,7 +9,7 @@ import { usePrivacyFormatter } from '../../utils/privacyFormatter';
 import CobeeConfigModal from '../user/CobeeConfigModal';
 import {
   esCobee, cuentaLabel, tieneCobee, getCuentasSaldo, getCuentasDinero,
-  DIA_CARGA_COBEE, fechaCorta, fechaISO, hoyISO, estiloCobee
+  DIA_CARGA_COBEE, fechaCorta, fechaISO, hoyISO
 } from '../../config/cuentasPersonales';
 import { CATEGORIAS, CLASES_COLOR, esCategoriaFija, getCategoria } from '../../config/categorias';
 import { conceptoSinEtiquetas, extraerEtiquetas, fechaRecurrente, parseImporte, tipoEsToEn } from '../../config/personal';
@@ -17,7 +17,7 @@ import { getMesRecordado, guardarMesRecordado } from '../../utils/mesRecordado';
 import usePersonalData from '../../hooks/usePersonalData';
 import useResumenPersonal from '../../hooks/useResumenPersonal';
 import FormularioOperacion from '../user/personal/FormularioOperacion';
-import AnalisisGasto from '../user/personal/AnalisisGasto';
+import GastoMes from '../user/personal/GastoMes';
 import Recurrentes from '../user/personal/Recurrentes';
 import RevisionMes from '../user/personal/RevisionMes';
 import TarjetasResumen from '../user/personal/TarjetasResumen';
@@ -69,7 +69,6 @@ const MobilePersonalAccount = () => {
   const [busqueda, setBusqueda] = useState('');
   const [sheet, setSheet] = useState(null); // null cerrado | { operacion }
   const [deleteConfirm, setDeleteConfirm] = useState(null);
-  const [showCategorias, setShowCategorias] = useState(false);
   const [toast, setToast] = useState(null);
   const [showEditBudget, setShowEditBudget] = useState(false);
   const [editBudgets, setEditBudgets] = useState({});
@@ -123,7 +122,6 @@ const MobilePersonalAccount = () => {
   }).sort((a, b) => fechaISO(b.date).localeCompare(fechaISO(a.date)) || b.id - a.id);
 
 
-  const cardCls = 'bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800';
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
@@ -170,102 +168,21 @@ const MobilePersonalAccount = () => {
           cuentasUsuario={cuentasUsuario}
           conCobee={conCobee}
           transporteSegunUso={cobeeConfig?.transporte_modo === 'uso'}
+          operaciones={operaciones}
           formatAmount={formatAmount}
           onCobee={() => setShowCobeeConfig(true)}
         />
 
-        {/* Presupuesto y ritmo */}
-        {(() => {
-          const valores = presupuestoMes.valores;
-          const totalBudget = CATEGORIAS.reduce((s, c) => s + (valores[c.nombre] || 0), 0);
-          const gastado = CATEGORIAS.reduce((s, c) => s + ((valores[c.nombre] || 0) > 0 || resumen.porCategoria[c.nombre].total > 0 ? resumen.porCategoria[c.nombre].total : 0), 0);
-          const disponible = totalBudget - gastado;
-          const porcentaje = totalBudget > 0 ? (gastado / totalBudget) * 100 : 0;
-          const overBudget = gastado > totalBudget;
-          const marca = ritmo.esActual ? ritmo.pctMes : null;
-          return (
-            <div className={cardCls}>
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-xs font-bold text-slate-500 uppercase">Presupuesto · ritmo</h3>
-                <button onClick={() => { setEditBudgets({ ...valores }); setShowEditBudget(true); }} className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 active:scale-95" aria-label="Editar presupuesto"><Edit2 className="w-3.5 h-3.5" /></button>
-              </div>
-              {presupuestoMes.heredadoDe && <p className="text-[10px] text-slate-400 -mt-1 mb-2">Usando el presupuesto de {meses[Number(presupuestoMes.heredadoDe.slice(5)) - 1]}.</p>}
-              <div className="flex items-start justify-between mb-2">
-                <div>
-                  <p className="text-2xl font-extrabold text-slate-900 dark:text-white">{formatAmount(totalBudget)}€</p>
-                  <p className={`text-sm font-bold ${overBudget ? 'text-red-600' : 'text-slate-500 dark:text-slate-400'}`}>{formatAmount(gastado)}€ <span className="text-[10px] font-medium text-slate-400">gastado</span></p>
-                </div>
-                <div className="text-right">
-                  <p className={`text-lg font-extrabold ${overBudget ? 'text-red-600' : (disponible === 0 ? 'text-amber-600' : 'text-green-600')}`}>{overBudget ? '-' : ''}{formatAmount(Math.abs(disponible))}€</p>
-                  <p className="text-[10px] text-slate-400 font-medium">{overBudget ? 'sobrepasado' : (disponible === 0 ? 'exacto' : 'disponible')}</p>
-                </div>
-              </div>
-              <div className="relative w-full bg-slate-100 dark:bg-slate-800 rounded-full h-3">
-                <div className={`h-3 rounded-full transition-all duration-700 ${overBudget ? 'bg-red-500' : porcentaje > (marca ?? 101) + 5 ? 'bg-amber-500' : 'bg-blue-500'}`} style={{ width: `${Math.min(porcentaje, 100)}%` }} />
-                {marca !== null && <div className="absolute -top-1 -bottom-1 w-0.5 bg-slate-800 dark:bg-white rounded" style={{ left: `${marca}%` }} />}
-              </div>
-              <div className="flex justify-between mt-1">
-                <span className="text-[10px] font-bold text-slate-400">{Math.round(porcentaje)}%{marca !== null ? ` · mes al ${Math.round(marca)}%` : ''}</span>
-                <span className={`text-[10px] font-bold ${overBudget ? 'text-red-500' : 'text-green-500'}`}>{overBudget ? '⚠️ Sobre presupuesto' : '✔️ Dentro'}</span>
-              </div>
-              {ritmo.esActual && (
-                <p className={`mt-2 text-[11px] rounded-lg px-2.5 py-1.5 ${ritmo.sobrePresupuesto > 0 ? 'bg-amber-50 text-amber-800 dark:bg-amber-900/20 dark:text-amber-300' : 'bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>
-                  A este ritmo cerrarás en <b>~{formatAmount(ritmo.proyeccion)}€</b>
-                  {ritmo.sobrePresupuesto !== null && (ritmo.sobrePresupuesto > 0 ? <> · <b>{formatAmount(ritmo.sobrePresupuesto)}€ por encima</b></> : <> · {formatAmount(-ritmo.sobrePresupuesto)}€ por debajo</>)}
-                </p>
-              )}
-              <button onClick={() => setShowCategorias(!showCategorias)} className="w-full flex items-center justify-between pt-3 mt-3 border-t border-slate-100 dark:border-slate-800">
-                <span className="text-[11px] font-bold text-purple-600 dark:text-purple-400">Ver por categorías</span>
-                <ChevronDown className={`w-4 h-4 text-purple-600 transition-transform duration-200 ${showCategorias ? 'rotate-180' : ''}`} />
-              </button>
-              {showCategorias && (
-                <div className="mt-3 space-y-3">
-                  {CATEGORIAS.map(cat => {
-                    const CatIcon = cat.icon;
-                    const budget = valores[cat.nombre] || 0;
-                    const { total: spent, cobee: spentCobee } = resumen.porCategoria[cat.nombre];
-                    if (budget === 0 && spent === 0) return null;
-                    const remaining = budget - spent;
-                    const pct = budget > 0 ? (spent / budget) * 100 : (spent > 0 ? 100 : 0);
-                    const escala = budget > 0 ? budget : spent;
-                    const pctDinero = escala > 0 ? ((spent - spentCobee) / escala) * 100 : 0;
-                    const pctCobee = escala > 0 ? (spentCobee / escala) * 100 : 0;
-                    const over = spent > budget;
-                    return (
-                      <div key={cat.nombre}>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <div className="flex items-center gap-2">
-                            <div className={`w-6 h-6 rounded-lg flex items-center justify-center ${CLASES_COLOR[cat.color]}`}><CatIcon className="w-3 h-3" /></div>
-                            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">{cat.nombre}</span>
-                            {spentCobee > 0 && <span className="text-[9px] font-semibold text-purple-600">incl. {formatAmount(spentCobee)}€ Cobee</span>}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className={`text-xs font-bold ${over ? 'text-red-600' : 'text-slate-900 dark:text-white'}`}>{formatAmount(spent)}€</span>
-                            <span className="text-[10px] text-slate-400">/ {formatAmount(budget)}€</span>
-                          </div>
-                        </div>
-                        <div className="relative w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2">
-                          <div className="absolute inset-0 rounded-full overflow-hidden flex">
-                            <div className="h-2" style={{ width: `${Math.min(pctDinero, 100)}%`, backgroundColor: cat.hex }} />
-                            {pctCobee > 0 && <div className="h-2" style={{ width: `${Math.max(0, Math.min(pctCobee, 100 - Math.min(pctDinero, 100)))}%`, ...estiloCobee(cat.hex) }} />}
-                          </div>
-                          {marca !== null && budget > 0 && !cat.fija && <div className="absolute -top-0.5 -bottom-0.5 w-px bg-slate-500/70" style={{ left: `${marca}%` }} />}
-                        </div>
-                        <div className="flex justify-between mt-0.5">
-                          <span className="text-[10px] text-slate-400">{Math.round(pct)}%</span>
-                          <span className={`text-[10px] font-bold ${over ? 'text-red-500' : (remaining === 0 ? 'text-amber-600' : 'text-green-600')}`}>{over ? `-${formatAmount(Math.abs(remaining))}€` : (remaining === 0 ? 'exacto' : `${formatAmount(remaining)}€ libre`)}</span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          );
-        })()}
-
-        <AnalisisGasto resumen={resumen} media={media} opsMes={r.opsMes} formatAmount={formatAmount} compacto
-          onFiltrarCategoria={(cat) => { setFiltro('gasto'); setBusqueda(cat); setVista('movimientos'); }} />
+        <GastoMes
+          resumen={resumen}
+          media={media}
+          ritmo={ritmo}
+          presupuesto={presupuestoMes}
+          opsMes={r.opsMes}
+          formatAmount={formatAmount}
+          onFiltrarCategoria={(cat) => { setFiltro('gasto'); setBusqueda(cat); setVista('movimientos'); }}
+          onEditarPresupuesto={() => { setEditBudgets({ ...presupuestoMes.valores }); setShowEditBudget(true); }}
+        />
 
         <MetaWidget metas={metas} operaciones={operaciones} cuentasDinero={cuentasUsuario} formatAmount={formatAmount} username={username} onEditar={(m) => setMetaEditando(m)} />
 

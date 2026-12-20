@@ -226,22 +226,22 @@ const FormularioOperacion = ({
 
   // Estilos por variante
   const oscuro = variante === 'oscuro';
-  const lbl = oscuro ? 'text-[10px] font-bold uppercase tracking-wider opacity-90 block mb-1.5' : 'text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5 block';
+  const lbl = oscuro ? 'text-[10px] font-semibold uppercase tracking-wider opacity-80 block mb-1' : 'text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5 block';
   const campo = oscuro
     ? 'w-full px-3 py-2 rounded-lg bg-white/20 border border-white/30 text-white text-sm placeholder-white/60 focus:ring-2 focus:ring-white/50 focus:border-white/50'
-    : 'w-full h-12 px-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm';
+    : 'w-full h-11 px-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm';
   const chip = (activo, cobee = false) => oscuro
-    ? `py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all ${activo ? 'bg-white text-purple-600 shadow-md' : 'bg-white/20 border border-white/30 text-white hover:bg-white/30'}`
+    ? `py-1 px-2 rounded-lg text-[11px] font-bold transition-all ${activo ? 'bg-white text-purple-600 shadow-md' : 'bg-white/15 text-white hover:bg-white/25'}`
     : `py-2.5 px-2 rounded-xl text-xs font-semibold transition-all ${activo ? 'bg-purple-600 text-white' : cobee ? 'bg-purple-50 dark:bg-purple-900/20 text-purple-700 dark:text-purple-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`;
   const chipCat = (activo) => oscuro
-    ? `py-1.5 px-1 rounded-md text-[10px] font-semibold truncate transition-all ${activo ? 'bg-white text-purple-600 shadow' : 'bg-white/15 text-white hover:bg-white/25'}`
-    : `py-2 px-1 rounded-lg text-[11px] font-semibold truncate ${activo ? 'bg-purple-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`;
+    ? `py-1 px-2.5 rounded-full text-[11px] font-semibold transition-all ${activo ? 'bg-white text-purple-600 shadow' : 'bg-white/15 text-white hover:bg-white/25'}`
+    : `py-1.5 px-3 rounded-full text-xs font-semibold ${activo ? 'bg-purple-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`;
 
   const cuentasTraspasoOrigen = ['Ahorro', ...cuentasDinero];
   const placeholderImporte = importeSugerido ? `~${formatAmount(importeSugerido)}` : '0,00';
 
   return (
-    <form onSubmit={enviar} className={oscuro ? 'space-y-3' : 'space-y-4 pb-2'}>
+    <form onSubmit={enviar} className={oscuro ? 'space-y-2.5' : 'space-y-3.5 pb-2'}>
       {parEdit ? (
         <p className={oscuro ? 'text-[11px] bg-white/15 rounded-lg px-3 py-2' : 'text-[11px] text-slate-500 bg-slate-50 dark:bg-slate-800 rounded-lg px-3 py-2'}>
           {operacion.type === 'hucha' ? 'Ahorro' : 'Traspaso'} en {cuentaLabel(operacion.account_name) === 'Ahorro' ? 'la hucha' : cuentaLabel(operacion.account_name)}: puedes cambiar fecha, importe y concepto. Recuerda cambiar también su otra mitad.
@@ -257,7 +257,8 @@ const FormularioOperacion = ({
       </div>
       )}
 
-      <div>
+      <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2">
+      <div className="min-w-0">
         <label className={lbl} htmlFor={`concepto-${variante}`}>Concepto</label>
         <ConceptoInput
           id={`concepto-${variante}`}
@@ -269,11 +270,10 @@ const FormularioOperacion = ({
           formatAmount={formatAmount}
           className={campo}
           oscuro={oscuro}
-          placeholder={form.tipo === 'retirada-hucha' ? 'Opcional' : 'Ej. Mercadona  ·  #etiqueta opcional'}
+          placeholder={form.tipo === 'retirada-hucha' ? 'Opcional' : 'Ej. Mercadona'}
         />
       </div>
 
-      <div>
         <div>
           <label className={lbl} htmlFor={`importe-${variante}`}>Importe</label>
           <div className="relative">
@@ -299,7 +299,7 @@ const FormularioOperacion = ({
       {form.tipo === 'gasto' && (
         <div>
           <label className={lbl}>Categoría</label>
-          <div className={`grid ${oscuro ? 'grid-cols-3' : 'grid-cols-3 sm:grid-cols-4'} gap-1.5`}>
+          <div className="flex flex-wrap gap-1.5">
             {categoriasVisibles.map(c => (
               <button key={c.nombre} type="button" className={chipCat(form.categoria === c.nombre)}
                 onClick={() => { setTocado(t => ({ ...t, categoria: true })); set({ categoria: c.nombre }); }}>
@@ -335,7 +335,7 @@ const FormularioOperacion = ({
             <label className={lbl}>{form.tipo === 'hucha' ? 'Desde la cuenta' : 'Cuenta'}</label>
             <div className="flex flex-wrap gap-1.5">
               {cuentasTipo.map(c => (
-                <button key={c} type="button" className={`${chip(form.cuenta === c, esCobee(c))} flex-1 min-w-[28%]`} onClick={() => elegirCuenta(c)}>
+                <button key={c} type="button" className={`${chip(form.cuenta === c, esCobee(c))} flex-1 whitespace-nowrap`} onClick={() => elegirCuenta(c)}>
                   {cuentaLabel(c)}
                 </button>
               ))}
