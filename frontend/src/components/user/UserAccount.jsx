@@ -27,7 +27,8 @@ import {
   ClipboardList,
   Settings,
   Utensils as UtensilsIcon,
-  Bus
+  Bus,
+  Minus
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../lib/api';
@@ -54,6 +55,7 @@ import {
   estiloCobee
 } from '../../config/cuentasPersonales';
 import CobeeConfigModal from './CobeeConfigModal';
+import { resumenAhorroMes, formatoPct } from '../../config/ahorro';
 import { getMesRecordado, guardarMesRecordado } from '../../utils/mesRecordado';
 
 const meses = [
@@ -266,10 +268,15 @@ const UserAccount = () => {
         return sum;
       }, 0);
 
-    // Ingresos del mes incluyen ingresos y retiradas a las cuentas principales
+    // Ingresos del mes: solo ingresos reales. Lo que vuelve de la hucha va aparte
+    // (desdeHucha) porque no es dinero nuevo sino tu propio ahorro.
     const ingresos = operacionesDelMes
-      .filter(op => op.type === 'ingreso' || 
-        (op.type === 'retirada-hucha' && (op.account_name === cuenta1 || op.account_name === cuenta2)))
+      .filter(op => op.type === 'ingreso')
+      .reduce((sum, op) => sum + parseFloat(op.amount || 0), 0);
+
+    // Retiradas/traspasos que llegan a las cuentas principales (los traspasos entre ellas se anulan)
+    const desdeHucha = operacionesDelMes
+      .filter(op => op.type === 'retirada-hucha' && (op.account_name === cuenta1 || op.account_name === cuenta2))
       .reduce((sum, op) => sum + parseFloat(op.amount || 0), 0);
 
     const gastos = operacionesDelMes
@@ -298,6 +305,7 @@ const UserAccount = () => {
       cuenta2: totalCuenta2,
       total: totalCuenta1 + totalCuenta2,
       ingresos,
+      desdeHucha,
       gastos,
       ahorroMes,
       cobeeComida,
@@ -361,64 +369,9 @@ const UserAccount = () => {
 
   const saldosAcumulados = calcularSaldosAcumulados();
 
-  // Calcular ahorro acumulado hasta el mes seleccionado
-  const calcularAhorro = () => {
-    const mesIdx = meses.indexOf(mesSeleccionado);
-    
-    const operacionesHastaAhora = todasLasOperaciones.filter(op => {
-      const fecha = new Date(op.date);
-      const mesOp = fecha.getMonth();
-      const añoOp = fecha.getFullYear();
-      
-      if (añoOp < añoSeleccionado) return true;
-      if (añoOp === añoSeleccionado && mesOp <= mesIdx) return true;
-      return false;
-    });
-
-    // Calcular ahorro total: todas las operaciones de la cuenta Ahorro ya tienen
-    // el signo correcto desde el backend (positivo para entradas, negativo para salidas)
-    const ahorroActual = operacionesHastaAhora
-      .filter(op => {
-        // Reconocer tanto tipos español como inglés para compatibilidad
-        const esHucha = (op.type === 'hucha' || op.type === 'savings') && (op.account_name === 'Ahorro' || op.account_name === null);
-        const esRetirada = (op.type === 'retirada-hucha' || op.type === 'savings_withdrawal') && op.account_name === 'Ahorro';
-        return esHucha || esRetirada;
-      })
-      .reduce((sum, op) => sum + parseFloat(op.amount || 0), 0);
-
-    // Calcular ahorro del mes anterior
-    const mesAnteriorIdx = mesIdx === 0 ? 11 : mesIdx - 1;
-    const añoAnterior = mesIdx === 0 ? añoSeleccionado - 1 : añoSeleccionado;
-
-    const operacionesHastaMesAnterior = todasLasOperaciones.filter(op => {
-      const fecha = new Date(op.date);
-      const mesOp = fecha.getMonth();
-      const añoOp = fecha.getFullYear();
-      
-      if (añoOp < añoAnterior) return true;
-      if (añoOp === añoAnterior && mesOp <= mesAnteriorIdx) return true;
-      return false;
-    });
-
-    const ahorroAnterior = operacionesHastaMesAnterior
-      .filter(op => {
-        // Reconocer tanto tipos español como inglés para compatibilidad
-        const esHucha = (op.type === 'hucha' || op.type === 'savings') && (op.account_name === 'Ahorro' || op.account_name === null);
-        const esRetirada = (op.type === 'retirada-hucha' || op.type === 'savings_withdrawal') && op.account_name === 'Ahorro';
-        return esHucha || esRetirada;
-      })
-      .reduce((sum, op) => sum + parseFloat(op.amount || 0), 0);
-
-    const diferencia = ahorroActual - ahorroAnterior;
-    const porcentaje = ahorroAnterior !== 0 ? ((diferencia / Math.abs(ahorroAnterior)) * 100) : 0;
-
-    return {
-      actual: ahorroActual,
-      anterior: ahorroAnterior,
-      diferencia,
-      porcentaje
-    };
-  };
+  // Ahorro del mes seleccionado (hucha + capacidad de ahorro), ver config/ahorro.js
+  const calcularAhorro = () =>
+    resumenAhorroMes(todasLasOperaciones, añoSeleccionado, meses.indexOf(mesSeleccionado), { cuentasDinero: cuentasUsuario });
 
   // Calcular el saldo total del mes anterior
   const calcularSaldoMesAnterior = () => {
@@ -824,9 +777,9 @@ const UserAccount = () => {
         const card = 'col-span-2 lg:col-span-3 bg-white dark:bg-stone-900 p-3 lg:p-4 rounded-2xl border border-slate-200 dark:border-stone-800 shadow-sm flex flex-col';
         const eyebrow = 'text-[9px] lg:text-[10px] font-bold text-slate-400 uppercase tracking-widest';
         const row = 'flex items-center justify-between text-xs';
-        const resultadoMes = (totales.ingresos || 0) - (totales.gastos || 0) - (totales.ahorroMes || 0);
-        const ahorroDelMes = (totales.ingresos || 0) - (totales.gastos || 0);
-        const tasaAhorro = totales.ingresos > 0 ? (ahorroDelMes / totales.ingresos) * 100 : 0;
+        const resultadoMes = (totales.ingresos || 0) + (totales.desdeHucha || 0) - (totales.gastos || 0) - (totales.ahorroMes || 0);
+        const mesCorto = (idx) => meses[idx].slice(0, 3);
+        const maxSerie = Math.max(1, ...ahorro.serie.map(x => Math.abs(x.neto)));
         // Hucha total (todas las operaciones de la cuenta Ahorro) y patrimonio neto = dinero + hucha
         const huchaTotal = todasLasOperaciones
           .filter(op => op.account_name === 'Ahorro' && ['hucha', 'savings', 'retirada-hucha', 'savings_withdrawal'].includes(op.type))
@@ -952,6 +905,12 @@ const UserAccount = () => {
                 </div>
               </div>
             )}
+            {totales.desdeHucha > 0 && (
+              <div className="flex items-center justify-between" title="Dinero que sacaste de la hucha a tus cuentas. No es un ingreso nuevo.">
+                <span className="text-xs lg:text-sm font-semibold text-slate-500 dark:text-slate-400">Desde la hucha</span>
+                <span className="text-sm lg:text-base font-bold text-slate-500 dark:text-slate-400 tabular-nums">+{formatAmount(totales.desdeHucha || 0)} €</span>
+              </div>
+            )}
             <div className="flex items-center justify-between">
               <span className="text-xs lg:text-sm font-semibold text-red-600 dark:text-red-400">Gastos</span>
               <span className="text-sm lg:text-base font-bold text-red-600 dark:text-red-400 tabular-nums">-{formatAmount(totales.gastos || 0)} €</span>
@@ -981,29 +940,61 @@ const UserAccount = () => {
           </div>
         </div>
 
-        {/* Card 4: Ahorro Total */}
+        {/* Card 4: Ahorro — hucha (saldo y evolución) + capacidad de ahorro del mes */}
         <div className="col-span-2 lg:col-span-3 bg-gradient-to-br from-emerald-500 to-teal-600 p-3 lg:p-4 rounded-2xl shadow-sm flex flex-col text-white">
           <div className="flex items-center justify-between">
-            <p className="text-[9px] lg:text-[10px] font-bold uppercase tracking-widest opacity-90">Ahorro Total</p>
+            <p className="text-[9px] lg:text-[10px] font-bold uppercase tracking-widest opacity-90">Hucha · {mesCorto(meses.indexOf(mesSeleccionado))}</p>
             <PiggyBank className="w-4 h-4 lg:w-5 lg:h-5 opacity-80" />
           </div>
-          <h3 className="text-2xl lg:text-3xl font-extrabold mt-1 tabular-nums">{formatAmount(ahorro.actual || 0)} €</h3>
-          <p className="text-[11px] opacity-80 mt-0.5">En la hucha</p>
-          <div className="flex items-center gap-1 text-xs font-semibold mt-2">
-            {ahorro.diferencia >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
-            <span>{ahorro.diferencia >= 0 ? '+' : ''}{formatAmount(ahorro.diferencia || 0)} € ({ahorro.porcentaje.toFixed(1).replace('.', ',')}%)</span>
-            <span className="font-normal opacity-75">vs mes anterior</span>
+          <h3 className="text-2xl lg:text-3xl font-extrabold mt-1 tabular-nums">{formatAmount(ahorro.saldo || 0)} €</h3>
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-semibold mt-1" title="Cambio del saldo de la hucha respecto al cierre del mes anterior">
+            {ahorro.diferencia > 0 ? <TrendingUp className="w-3.5 h-3.5" /> : ahorro.diferencia < 0 ? <TrendingDown className="w-3.5 h-3.5" /> : <Minus className="w-3.5 h-3.5" />}
+            <span className="tabular-nums">{ahorro.diferencia > 0 ? '+' : ''}{formatAmount(ahorro.diferencia || 0)} € · {formatoPct(ahorro.porcentaje)}</span>
+            <span className="font-normal opacity-75">vs {mesCorto(ahorro.mesAnterior.m)} ({formatAmount(ahorro.saldoAnterior || 0)} €)</span>
           </div>
-          <div className="mt-auto pt-3 space-y-1.5">
+          <div className="grid grid-cols-3 gap-1.5 mt-2.5 text-center">
+            <div className="bg-white/15 rounded-lg py-1" title="Lo que metiste en la hucha este mes">
+              <p className="text-[9px] uppercase tracking-wider opacity-80">Aportado</p>
+              <p className="text-xs font-bold tabular-nums">+{formatAmount(ahorro.aportado || 0)}</p>
+            </div>
+            <div className="bg-white/15 rounded-lg py-1" title="Lo que sacaste de la hucha este mes">
+              <p className="text-[9px] uppercase tracking-wider opacity-80">Retirado</p>
+              <p className="text-xs font-bold tabular-nums">{ahorro.retirado > 0 ? '−' : ''}{formatAmount(ahorro.retirado || 0)}</p>
+            </div>
+            <div className="bg-white/15 rounded-lg py-1" title="Aportado − retirado">
+              <p className="text-[9px] uppercase tracking-wider opacity-80">Neto</p>
+              <p className="text-xs font-bold tabular-nums">{ahorro.neto > 0 ? '+' : ''}{formatAmount(ahorro.neto || 0)}</p>
+            </div>
+          </div>
+          {/* Neto de los últimos 6 meses: hacia arriba entra, hacia abajo sale */}
+          <div className="mt-2.5" aria-label="Neto a la hucha de los últimos 6 meses">
+            <div className="flex items-center gap-1 h-10">
+              {ahorro.serie.map((x) => {
+                const h = Math.max(x.neto !== 0 ? 8 : 0, (Math.abs(x.neto) / maxSerie) * 50);
+                return (
+                  <div key={`${x.y}-${x.m}`} className="flex-1 h-full flex flex-col" title={`${meses[x.m]} ${x.y}: ${x.neto > 0 ? '+' : ''}${formatAmount(x.neto)} € · hucha ${formatAmount(x.saldo)} €`}>
+                    <div className="flex-1 flex items-end"><div className="w-full rounded-t-sm bg-white/80" style={{ height: `${x.neto > 0 ? h * 2 : 0}%` }} /></div>
+                    <div className="h-px bg-white/40" />
+                    <div className="flex-1 flex items-start"><div className="w-full rounded-b-sm bg-rose-200" style={{ height: `${x.neto < 0 ? h * 2 : 0}%` }} /></div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="flex justify-between text-[9px] opacity-70 mt-0.5">
+              <span>{mesCorto(ahorro.serie[0].m)}</span><span>neto por mes</span><span>{mesCorto(ahorro.serie[ahorro.serie.length - 1].m)}</span>
+            </div>
+          </div>
+          <div className="mt-auto pt-2.5 space-y-1">
             <div className="border-t border-white/25" />
-            <div className={row}>
-              <span className="opacity-90">Ahorro del mes</span>
-              <span className="font-bold tabular-nums">{ahorroDelMes >= 0 ? '+' : ''}{formatAmount(ahorroDelMes)} €</span>
+            <div className={row} title="Ingresos de dinero − gastos pagados con dinero. No cuenta retiradas de la hucha ni Cobee.">
+              <span className="opacity-90">Capacidad de ahorro</span>
+              <span className="font-bold tabular-nums">{ahorro.capacidad > 0 ? '+' : ''}{formatAmount(ahorro.capacidad)} €</span>
             </div>
             <div className={row}>
               <span className="opacity-90">Tasa de ahorro</span>
-              <span className="font-bold tabular-nums">{tasaAhorro.toFixed(1).replace('.', ',')}%</span>
+              <span className="font-bold tabular-nums">{ahorro.tasa === null ? '—' : `${ahorro.tasa.toFixed(1).replace('.', ',')} %`}</span>
             </div>
+            <p className="text-[9px] opacity-70">Sobre {formatAmount(ahorro.ingresosDinero || 0)} € de ingresos · sin Cobee ni retiradas</p>
           </div>
         </div>
       </div>

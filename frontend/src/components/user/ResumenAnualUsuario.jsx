@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
-import { ChevronLeft, ChevronRight, TrendingUp, TrendingDown, BarChart3, ArrowUpRight, ArrowDownRight, Minus, Wallet, CreditCard, ArrowLeft } from 'lucide-react';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, ComposedChart, Line, Cell, ReferenceLine } from 'recharts';
+import { ChevronLeft, ChevronRight, TrendingUp, TrendingDown, BarChart3, ArrowUpRight, ArrowDownRight, Minus, Wallet, CreditCard, ArrowLeft, PiggyBank } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
 import usePrivacyStore from '../../stores/privacyStore';
 import useAuthStore from '../../stores/authStore';
 import api from '../../lib/api';
 import { esCobee, tieneCobee, getCuentasSaldo, estiloCobee } from '../../config/cuentasPersonales';
+import { evolucionAnual, formatoPct } from '../../config/ahorro';
 
 const mesKeys = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
@@ -122,7 +123,6 @@ const ResumenAnualUsuario = () => {
       ingreso: 0,
       ingresoCobee: 0,
       gastoCobee: 0,
-      ahorro: 0,
       Total: 0
     }));
 
@@ -137,10 +137,8 @@ const ResumenAnualUsuario = () => {
         // Ingresos: dinero + Cobee (en especie)
         fila.ingreso += cantidad;
         if (esCobee(op.account_name)) fila.ingresoCobee += cantidad;
-      } else if (op.type === 'retirada-hucha' && cuentasDinero.includes(op.account_name)) {
-        // Igual que en la cuenta personal: las retiradas a cuentas de dinero cuentan como ingreso
-        fila.ingreso += cantidad;
       } else if (op.type === 'gasto') {
+        // (Las retiradas de la hucha ya no cuentan como ingreso: es tu propio ahorro volviendo)
         const cat = categorias.includes(op.category) ? op.category : 'Extra';
         fila[cat] += cantidad;
         fila.Total += cantidad;
@@ -148,21 +146,21 @@ const ResumenAnualUsuario = () => {
           fila.gastoCobee += cantidad;
           fila[`${cat}__cobee`] += cantidad;
         }
-      } else if (op.type === 'hucha' && (op.account_name === 'Ahorro' || op.account_name === null)) {
-        fila.ahorro += cantidad;
       }
     });
 
     return filas;
-  }, [operaciones, anioSeleccionado, cuentasDinero]);
+  }, [operaciones, anioSeleccionado]);
 
   const sum = (key) => datos.reduce((s, d) => s + (Number(d[key]) || 0), 0);
   const totalIngresos = sum('ingreso');
   const totalGastos = sum('Total');
   const totalIngresosCobee = sum('ingresoCobee');
   const totalGastosCobee = sum('gastoCobee');
-  const totalAhorro = sum('ahorro');
-  const diferencia = totalIngresos - totalGastos;
+  // Evolución de la hucha y capacidad de ahorro (mismo cálculo que Mi Cuenta)
+  const evo = useMemo(() => evolucionAnual(operaciones, anioSeleccionado, { cuentasDinero }), [operaciones, anioSeleccionado, cuentasDinero]);
+  // Capacidad de ahorro = ingresos de dinero − gastos con dinero (sin Cobee ni retiradas)
+  const diferencia = evo.capacidad;
   const totalesPorCategoria = Object.fromEntries(categorias.map(c => [c, sum(c)]));
   const cobeePorCategoria = Object.fromEntries(categorias.map(c => [c, sum(`${c}__cobee`)]));
   const hayGastosCobee = totalGastosCobee > 0;
@@ -171,7 +169,9 @@ const ResumenAnualUsuario = () => {
   const mediaMensual = mesesConDatos > 0 ? totalGastos / mesesConDatos : 0;
   const mesMasGasto = datos.reduce((max, d) => (d.Total > (max?.Total || 0) ? d : max), null);
   const categoriaMasGasto = categorias.reduce((max, c) => (totalesPorCategoria[c] > (max ? totalesPorCategoria[max] : 0) ? c : max), null);
-  const tasaAhorro = totalIngresos > 0 ? (diferencia / totalIngresos) * 100 : 0;
+  const tasaAhorro = evo.tasa;
+  const mesCorto = (i) => (t(mesKeys[i]) || mesKeys[i]).substring(0, 3);
+  const datosHucha = evo.meses.map(x => ({ ...x, mesLabel: mesCorto(x.m), saldoLinea: x.futuro ? null : x.saldoFin, netoBarra: x.futuro ? null : x.neto }));
   const aprovechamientoCobee = totalIngresosCobee > 0 ? (totalGastosCobee / totalIngresosCobee) * 100 : 0;
 
   const money = (v) => (hiddenNumbers ? '•••' : formatearMoneda(v));
@@ -256,12 +256,12 @@ const ResumenAnualUsuario = () => {
             : 'bg-gradient-to-br from-red-500 to-orange-600 border-red-400/30'
         }`}>
           <div className="flex items-center justify-between mb-1">
-            <p className="text-[9px] lg:text-[10px] font-bold uppercase tracking-widest opacity-90">Resultado</p>
+            <p className="text-[9px] lg:text-[10px] font-bold uppercase tracking-widest opacity-90" title="Ingresos de dinero − gastos pagados con dinero. Sin Cobee ni retiradas de la hucha.">Capacidad de ahorro</p>
             {diferencia >= 0 ? <TrendingUp className="w-3.5 h-3.5 opacity-80" /> : <TrendingDown className="w-3.5 h-3.5 opacity-80" />}
           </div>
           <h3 className="text-lg lg:text-2xl font-extrabold">{diferencia > 0 ? '+' : ''}{money(diferencia)} €</h3>
           <p className="text-[10px] lg:text-xs opacity-80 mt-0.5">
-            {totalIngresos > 0 ? `${tasaAhorro.toFixed(1)}% de los ingresos` : `${diferencia >= 0 ? 'Superávit' : 'Déficit'} en ${anioSeleccionado}`}
+            {tasaAhorro !== null ? `${tasaAhorro.toFixed(1).replace('.', ',')} % de ${money(evo.ingresosDinero)} € de ingresos (sin Cobee)` : `${diferencia >= 0 ? 'Superávit' : 'Déficit'} en ${anioSeleccionado}`}
           </p>
         </div>
 
@@ -286,14 +286,139 @@ const ResumenAnualUsuario = () => {
               </div>
             )}
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] lg:text-xs text-slate-500">A la hucha</span>
-              <span className="text-[10px] lg:text-xs font-bold text-emerald-600">{money(totalAhorro)} €</span>
+              <span className="text-[10px] lg:text-xs text-slate-500">Neto a la hucha</span>
+              <span className={`text-[10px] lg:text-xs font-bold ${evo.neto >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>{evo.neto > 0 ? '+' : ''}{money(evo.neto)} €</span>
             </div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] lg:text-xs text-slate-500">Meses con datos</span>
               <span className="text-[10px] lg:text-xs font-bold text-slate-800 dark:text-slate-200">{mesesConDatos}/12</span>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Evolución de la hucha */}
+      <div className="p-4 lg:p-0">
+        <div className="bg-white dark:bg-stone-900 rounded-2xl p-5 lg:p-8 border border-slate-200 dark:border-stone-800 shadow-sm">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-sm lg:text-base font-bold flex items-center gap-2">
+              <PiggyBank className="w-4 h-4 text-emerald-500" />
+              Evolución de la hucha
+            </h2>
+            <span className="text-[9px] lg:text-[10px] font-semibold text-slate-400 uppercase tracking-wide">{anioSeleccionado}</span>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 lg:gap-3">
+            <div className="bg-slate-50 dark:bg-stone-800 rounded-xl p-3">
+              <p className={eyebrow}>Inicio → fin</p>
+              <p className="text-sm lg:text-lg font-extrabold mt-0.5 tabular-nums">{money(evo.saldoInicio)} → {money(evo.saldoFin)} €</p>
+              <p className="text-[10px] text-slate-400">1 ene → {evo.mesesTranscurridos === 12 ? '31 dic' : `fin de ${mesCorto(Math.max(0, evo.mesesTranscurridos - 1))}`}</p>
+            </div>
+            <div className="bg-slate-50 dark:bg-stone-800 rounded-xl p-3">
+              <p className={eyebrow}>Crecimiento</p>
+              <p className={`text-sm lg:text-lg font-extrabold mt-0.5 tabular-nums ${evo.crecimiento >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
+                {evo.crecimiento > 0 ? '+' : ''}{money(evo.crecimiento)} €
+              </p>
+              <p className="text-[10px] text-slate-400">{evo.crecimientoPct === null ? 'sin saldo inicial para comparar' : `${formatoPct(evo.crecimientoPct)} en el año`}</p>
+            </div>
+            <div className="bg-slate-50 dark:bg-stone-800 rounded-xl p-3">
+              <p className={eyebrow}>Aportado / retirado</p>
+              <p className="text-sm lg:text-lg font-extrabold mt-0.5 tabular-nums">
+                <span className="text-emerald-600 dark:text-emerald-400">+{money(evo.aportado)}</span> <span className="text-slate-300">/</span> <span className="text-red-500">−{money(evo.retirado)}</span>
+              </p>
+              <p className="text-[10px] text-slate-400">{evo.mesesConRetirada} {evo.mesesConRetirada === 1 ? 'mes' : 'meses'} con retiradas</p>
+            </div>
+            <div className="bg-slate-50 dark:bg-stone-800 rounded-xl p-3">
+              <p className={eyebrow}>Media neta / mes</p>
+              <p className={`text-sm lg:text-lg font-extrabold mt-0.5 tabular-nums ${evo.mediaNeta >= 0 ? '' : 'text-red-500'}`}>{evo.mediaNeta > 0 ? '+' : ''}{money(evo.mediaNeta)} €</p>
+              <p className="text-[10px] text-slate-400">
+                {evo.mejorMes ? `Mejor: ${mesCorto(evo.mejorMes.m)} (${evo.mejorMes.neto > 0 ? '+' : ''}${money(evo.mejorMes.neto)} €)` : `${evo.mesesMedia} meses con datos`}
+              </p>
+            </div>
+          </div>
+
+          {evo.aportado > 0 || evo.retirado > 0 || evo.saldoInicio !== 0 ? (
+            <>
+              <ResponsiveContainer width="100%" height={260} className="mt-5">
+                <ComposedChart data={datosHucha} margin={{ top: 10, right: 0, bottom: 0, left: -10 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-slate-200 dark:text-stone-800" vertical={false} />
+                  <XAxis dataKey="mesLabel" tick={{ fontSize: 11, fontWeight: 600 }} axisLine={false} tickLine={false} />
+                  <YAxis yAxisId="neto" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={(v) => (hiddenNumbers ? '•••' : `${v}€`)} />
+                  <YAxis yAxisId="saldo" orientation="right" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={(v) => (hiddenNumbers ? '•••' : `${v}€`)} />
+                  <ReferenceLine yAxisId="neto" y={0} stroke="#94a3b8" />
+                  <Tooltip
+                    cursor={{ fill: 'rgba(0,0,0,0.03)' }}
+                    content={({ active, payload }) => {
+                      if (!active || !payload || !payload.length) return null;
+                      const x = payload[0].payload;
+                      if (x.futuro) return null;
+                      const fmt = (v) => (hiddenNumbers ? '•••' : `${formatearMoneda(v)} €`);
+                      return (
+                        <div className="bg-white dark:bg-stone-800 rounded-xl border border-slate-200 dark:border-stone-700 shadow-lg p-3 text-[11px] min-w-[170px] space-y-0.5">
+                          <p className="font-bold text-slate-700 dark:text-slate-200 capitalize border-b border-slate-100 dark:border-stone-700 pb-1 mb-1">{t(mesKeys[x.m]) || mesKeys[x.m]}</p>
+                          <div className="flex justify-between gap-3"><span className="text-slate-500">Aportado</span><span className="font-semibold text-emerald-600">+{fmt(x.aportado)}</span></div>
+                          <div className="flex justify-between gap-3"><span className="text-slate-500">Retirado</span><span className="font-semibold text-red-500">−{fmt(x.retirado)}</span></div>
+                          <div className="flex justify-between gap-3"><span className="text-slate-500">Neto</span><span className="font-bold">{x.neto > 0 ? '+' : ''}{fmt(x.neto)}</span></div>
+                          <div className="flex justify-between gap-3 pt-1 border-t border-slate-100 dark:border-stone-700"><span className="text-slate-500">Hucha a fin de mes</span><span className="font-bold">{fmt(x.saldoFin)}</span></div>
+                          <div className="flex justify-between gap-3"><span className="text-slate-500">vs mes anterior</span><span className="font-semibold">{formatoPct(x.porcentaje)}</span></div>
+                        </div>
+                      );
+                    }}
+                  />
+                  <Bar yAxisId="neto" dataKey="netoBarra" name="Neto del mes" radius={[3, 3, 0, 0]} maxBarSize={28}>
+                    {datosHucha.map(x => <Cell key={x.m} fill={x.neto < 0 ? '#f87171' : '#34d399'} />)}
+                  </Bar>
+                  <Line yAxisId="saldo" type="monotone" dataKey="saldoLinea" name="Hucha a fin de mes" stroke="#0d9488" strokeWidth={2.5} dot={{ r: 3 }} connectNulls={false} />
+                </ComposedChart>
+              </ResponsiveContainer>
+              <p className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-slate-400 mt-1">
+                <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-400" />Neto del mes (eje izq.)</span>
+                <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-red-400" />Mes con más retirado que aportado</span>
+                <span className="inline-flex items-center gap-1.5"><span className="w-4 h-0.5 bg-teal-600" />Hucha a fin de mes (eje dcho.)</span>
+              </p>
+
+              <div className="overflow-x-auto mt-5">
+                <table className="w-full border-collapse text-xs min-w-[560px]">
+                  <thead>
+                    <tr className="bg-slate-50 dark:bg-stone-800">
+                      <th className={`${thCls} text-left px-3`}>Mes</th>
+                      <th className={thCls}>Aportado</th>
+                      <th className={thCls}>Retirado</th>
+                      <th className={thCls}>Neto</th>
+                      <th className={thCls}>Hucha fin de mes</th>
+                      <th className={thCls}>Δ % vs anterior</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-stone-800">
+                    {evo.meses.map(x => (
+                      <tr key={x.m} className={x.futuro ? 'opacity-40' : 'hover:bg-slate-50 dark:hover:bg-stone-800/50'}>
+                        <td className="px-3 py-2.5 text-left font-semibold capitalize text-slate-800 dark:text-slate-200">{t(mesKeys[x.m]) || mesKeys[x.m]}</td>
+                        <td className="px-2 lg:px-3 py-2.5 text-right text-emerald-600 dark:text-emerald-400">{x.aportado > 0 ? `+${money(x.aportado)} €` : '–'}</td>
+                        <td className="px-2 lg:px-3 py-2.5 text-right text-red-500 dark:text-red-400">{x.retirado > 0 ? `−${money(x.retirado)} €` : '–'}</td>
+                        <td className={`px-2 lg:px-3 py-2.5 text-right font-bold ${x.neto > 0 ? 'text-emerald-600 dark:text-emerald-400' : x.neto < 0 ? 'text-red-500' : 'text-slate-400'}`}>
+                          {x.futuro ? '–' : `${x.neto > 0 ? '+' : ''}${money(x.neto)} €`}
+                        </td>
+                        <td className="px-2 lg:px-3 py-2.5 text-right font-bold text-slate-800 dark:text-slate-100">{x.futuro ? '–' : `${money(x.saldoFin)} €`}</td>
+                        <td className={`px-2 lg:px-3 py-2.5 text-right font-semibold ${x.porcentaje > 0 ? 'text-emerald-600 dark:text-emerald-400' : x.porcentaje < 0 ? 'text-red-500' : 'text-slate-400'}`}>
+                          {x.futuro ? '–' : formatoPct(x.porcentaje)}
+                        </td>
+                      </tr>
+                    ))}
+                    <tr className="bg-slate-50 dark:bg-stone-800 border-t-2 border-slate-300 dark:border-stone-600 font-bold">
+                      <td className="px-3 py-3 text-left text-[10px] uppercase tracking-widest">Año</td>
+                      <td className="px-2 lg:px-3 py-3 text-right text-emerald-600 dark:text-emerald-400">+{money(evo.aportado)} €</td>
+                      <td className="px-2 lg:px-3 py-3 text-right text-red-500">−{money(evo.retirado)} €</td>
+                      <td className="px-2 lg:px-3 py-3 text-right">{evo.neto > 0 ? '+' : ''}{money(evo.neto)} €</td>
+                      <td className="px-2 lg:px-3 py-3 text-right">{money(evo.saldoFin)} €</td>
+                      <td className="px-2 lg:px-3 py-3 text-right">{formatoPct(evo.crecimientoPct)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : (
+            <p className="text-center text-sm text-slate-400 py-10">Sin movimientos de hucha en {anioSeleccionado}</p>
+          )}
         </div>
       </div>
 
@@ -424,12 +549,12 @@ const ResumenAnualUsuario = () => {
                     </th>
                   ))}
                   <th className={thCls}>Gastos</th>
-                  <th className={thCls}>Saldo</th>
+                  <th className={thCls} title="Ingresos de dinero − gastos con dinero (sin Cobee)">Ahorro del mes</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-stone-800">
                 {datos.map(mes => {
-                  const saldo = mes.ingreso - mes.Total;
+                  const saldo = (mes.ingreso - mes.ingresoCobee) - (mes.Total - mes.gastoCobee);
                   const tieneDatos = mes.Total > 0 || mes.ingreso !== 0;
                   return (
                     <tr key={mes.mes} className={`transition-colors ${tieneDatos ? 'hover:bg-slate-50 dark:hover:bg-stone-800/50' : 'opacity-50'}`}>
@@ -480,7 +605,7 @@ const ResumenAnualUsuario = () => {
           </div>
           {conCobee && totalIngresosCobee > 0 && (
             <p className="px-4 py-2.5 text-[11px] text-slate-400 border-t border-slate-100 dark:border-stone-800">
-              <span className="text-purple-500">*</span> Incluye la carga de Cobee (retribución en especie). Los gastos pagados con Cobee están incluidos en su categoría.
+              <span className="text-purple-500">*</span> Incluye la carga de Cobee (retribución en especie). Los gastos pagados con Cobee están incluidos en su categoría. «Ahorro del mes» no cuenta Cobee: es ingresos de dinero − gastos pagados con dinero.
             </p>
           )}
         </div>
