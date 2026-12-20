@@ -366,6 +366,33 @@ async function initDatabase() {
     // de transporte (mismo importe y fecha) y va vinculada a ese gasto.
     await pool.query(`ALTER TABLE user_cobee_config ADD COLUMN IF NOT EXISTS transporte_modo VARCHAR(10) NOT NULL DEFAULT 'fijo';`);
     await pool.query(`ALTER TABLE user_operations ADD COLUMN IF NOT EXISTS cobee_vinculada_a INTEGER REFERENCES user_operations(id) ON DELETE CASCADE;`);
+    // Restaurantes vuelve a Ocio (categoría unificada, también en el histórico
+    // y en los presupuestos). Idempotente: tras la primera vez no cambia nada.
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const presu = await client.query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'user_budgets' AND column_name = 'category'`);
+      if (presu.rows.length) {
+        await client.query(`
+          UPDATE user_budgets o SET amount = o.amount + r.amount
+          FROM user_budgets r
+          WHERE r.user_id = o.user_id AND r.month = o.month AND r.category = 'Restaurantes' AND o.category = 'Ocio'`);
+        await client.query(`
+          INSERT INTO user_budgets (user_id, month, category, amount)
+          SELECT r.user_id, r.month, 'Ocio', r.amount FROM user_budgets r
+          WHERE r.category = 'Restaurantes'
+            AND NOT EXISTS (SELECT 1 FROM user_budgets o WHERE o.user_id = r.user_id AND o.month = r.month AND o.category = 'Ocio')`);
+        await client.query(`DELETE FROM user_budgets WHERE category = 'Restaurantes'`);
+      }
+      const ops = await client.query(`UPDATE user_operations SET category = 'Ocio', updated_at = CURRENT_TIMESTAMP WHERE category = 'Restaurantes'`);
+      await client.query('COMMIT');
+      if (ops.rowCount) console.log(`Restaurantes → Ocio: ${ops.rowCount} movimientos`);
+    } catch (e) {
+      await client.query('ROLLBACK');
+      console.error('Error unificando Restaurantes en Ocio:', e.message);
+    } finally {
+      client.release();
+    }
     console.log('Tablas cuenta personal v2 listas');
   } catch (err) {
     console.error('Error al crear tabla:', err.message);

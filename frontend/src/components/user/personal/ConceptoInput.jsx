@@ -50,7 +50,7 @@ const ConceptoInput = ({ value, onChange, historial, onElegir, formatAmount, inp
         <ul
           id={idLista}
           role="listbox"
-          className="absolute z-50 left-0 right-0 mt-1 bg-white dark:bg-stone-800 rounded-xl shadow-xl border border-slate-200 dark:border-stone-700 overflow-hidden text-slate-800 dark:text-slate-100"
+          className="absolute z-50 left-0 w-[calc(100%+7.5rem)] mt-1 bg-white dark:bg-stone-800 rounded-xl shadow-xl border border-slate-200 dark:border-stone-700 overflow-hidden text-slate-800 dark:text-slate-100"
         >
           {sugerencias.map((s, i) => (
             <li key={s.clave} role="option" aria-selected={i === activo}>
