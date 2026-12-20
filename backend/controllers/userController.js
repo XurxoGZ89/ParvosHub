@@ -15,6 +15,9 @@ const syncCobee = async (userId) => {
  * GET /api/user/operations
  * Query params: tipo, categoria, cuenta, fecha_desde, fecha_hasta, mes
  */
+const MODOS_PROGRESO = ['hucha', 'hucha_desde_inicio', 'manual'];
+const modoValido = (modo) => (MODOS_PROGRESO.includes(modo) ? modo : 'hucha');
+
 exports.getUserOperations = async (req, res) => {
   try {
     const userId = req.user.id; // Viene del middleware de autenticación
@@ -765,7 +768,8 @@ exports.createUserGoal = async (req, res) => {
       fecha_objetivo, 
       categoria, 
       notas,
-      completada
+      completada,
+      modo_progreso
     } = req.body;
 
     // Validación de campos requeridos
@@ -784,8 +788,8 @@ exports.createUserGoal = async (req, res) => {
 
     const result = await db.query(
       `INSERT INTO user_goals 
-       (user_id, nombre, cantidad_objetivo, cantidad_actual, fecha_inicio, fecha_objetivo, categoria, notas, completada) 
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) 
+       (user_id, nombre, cantidad_objetivo, cantidad_actual, fecha_inicio, fecha_objetivo, categoria, notas, completada, modo_progreso) 
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) 
        RETURNING *`,
       [
         userId, 
@@ -796,7 +800,8 @@ exports.createUserGoal = async (req, res) => {
         fecha_objetivo || null, 
         categoria || 'Personal', 
         notas || '', 
-        completada || false
+        completada || false,
+        modoValido(modo_progreso)
       ]
     );
 
@@ -824,7 +829,8 @@ exports.updateUserGoal = async (req, res) => {
       fecha_objetivo, 
       categoria, 
       notas,
-      completada
+      completada,
+      modo_progreso
     } = req.body;
 
     // Verificar que la meta pertenece al usuario
@@ -848,6 +854,7 @@ exports.updateUserGoal = async (req, res) => {
            categoria = $6, 
            notas = $7,
            completada = $8,
+           modo_progreso = $11,
            updated_at = CURRENT_TIMESTAMP 
        WHERE id = $9 AND user_id = $10 
        RETURNING *`,
@@ -861,7 +868,8 @@ exports.updateUserGoal = async (req, res) => {
         notas || '', 
         completada || false,
         goalId, 
-        userId
+        userId,
+        modoValido(modo_progreso || checkResult.rows[0].modo_progreso)
       ]
     );
 

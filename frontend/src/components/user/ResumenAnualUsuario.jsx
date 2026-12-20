@@ -8,21 +8,14 @@ import useAuthStore from '../../stores/authStore';
 import api from '../../lib/api';
 import { esCobee, tieneCobee, getCuentasSaldo, estiloCobee } from '../../config/cuentasPersonales';
 import { evolucionAnual, formatoPct } from '../../config/ahorro';
+import { CATEGORIAS, NOMBRES_CATEGORIAS, CATEGORIA_AJUSTE } from '../../config/categorias';
+import ResumenAnualExtra from './personal/ResumenAnualExtra';
 
 const mesKeys = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
-// Categorías de la cuenta personal (mismas que en Mi Cuenta Personal)
-const categorias = ['Alimentación', 'Ocio', 'Hogar', 'Alquiler', 'Extra', 'Recibos', 'Movilidad'];
-
-const colorsPorCategoria = {
-  'Alimentación': '#FBBF24', // amber-400
-  'Ocio': '#F87171',         // red-400
-  'Hogar': '#6EE7B7',        // emerald-300
-  'Alquiler': '#818CF8',     // indigo-400
-  'Extra': '#A78BFA',        // purple-400
-  'Recibos': '#94A3B8',      // slate-400
-  'Movilidad': '#60A5FA'     // blue-400
-};
+// Categorías de la cuenta personal: las mismas que en Mi Cuenta (config/categorias.js)
+const categorias = NOMBRES_CATEGORIAS;
+const colorsPorCategoria = Object.fromEntries(CATEGORIAS.map(c => [c.nombre, c.hex]));
 
 const tipoEnToEs = (tipo) => {
   const map = { expense: 'gasto', income: 'ingreso', savings: 'hucha', savings_withdrawal: 'retirada-hucha' };
@@ -132,6 +125,8 @@ const ResumenAnualUsuario = () => {
       if (y !== anioSeleccionado) return;
       const fila = filas[m];
       const cantidad = parseFloat(op.amount || 0);
+      // Los ajustes de saldo (cuadrar con el banco) no son ingresos ni gastos
+      if (op.category === CATEGORIA_AJUSTE) return;
 
       if (op.type === 'ingreso') {
         // Ingresos: dinero + Cobee (en especie)
@@ -163,6 +158,8 @@ const ResumenAnualUsuario = () => {
   const diferencia = evo.capacidad;
   const totalesPorCategoria = Object.fromEntries(categorias.map(c => [c, sum(c)]));
   const cobeePorCategoria = Object.fromEntries(categorias.map(c => [c, sum(`${c}__cobee`)]));
+  // En gráfico y tabla solo las categorías con gasto este año (son 11 en total)
+  const categoriasAnio = categorias.filter(c => totalesPorCategoria[c] > 0);
   const hayGastosCobee = totalGastosCobee > 0;
 
   const mesesConDatos = datos.filter(m => m.Total > 0).length;
@@ -448,6 +445,11 @@ const ResumenAnualUsuario = () => {
         </div>
       )}
 
+      {/* Comparación con el año anterior, fijos/variables y mapa de calor */}
+      {!cargando && (
+        <ResumenAnualExtra operaciones={operaciones} anio={anioSeleccionado} cuentasDinero={cuentasDinero} money={money} mesCorto={mesCorto} />
+      )}
+
       {/* Gráfico */}
       <div className="p-4 lg:p-0">
         <div className="bg-white dark:bg-stone-900 rounded-2xl p-5 lg:p-8 border border-slate-200 dark:border-stone-800 shadow-sm">
@@ -471,7 +473,7 @@ const ResumenAnualUsuario = () => {
                     ...d,
                     mesLabel: (t(d.mes) || d.mes).substring(0, 3),
                     // Para el gráfico: parte pagada con dinero y parte con Cobee (rayada)
-                    ...Object.fromEntries(categorias.flatMap(c => [[`${c}__dinero`, d[c] - d[`${c}__cobee`]], [`${c}__cobeeBar`, d[`${c}__cobee`]]]))
+                    ...Object.fromEntries(categoriasAnio.flatMap(c => [[`${c}__dinero`, d[c] - d[`${c}__cobee`]], [`${c}__cobeeBar`, d[`${c}__cobee`]]]))
                   }))}
                   margin={{ top: 10, right: 10, bottom: 10, left: -10 }}
                 >
@@ -481,14 +483,14 @@ const ResumenAnualUsuario = () => {
                   <Tooltip content={<CustomTooltip hiddenNumbers={hiddenNumbers} />} cursor={{ fill: 'rgba(0,0,0,0.03)' }} />
                   <Legend wrapperStyle={{ fontSize: 11, fontWeight: 600 }} iconType="circle" iconSize={8} />
                   <defs>
-                    {categorias.map((cat, i) => (
+                    {categoriasAnio.map((cat, i) => (
                       <pattern key={cat} id={`rayado-cobee-${i}`} patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
                         <rect width="6" height="6" fill={colorsPorCategoria[cat]} />
                         <rect width="3" height="6" fill="rgba(255,255,255,0.6)" />
                       </pattern>
                     ))}
                   </defs>
-                  {categorias.flatMap((cat, i) => [
+                  {categoriasAnio.flatMap((cat, i) => [
                     <Bar key={cat} dataKey={`${cat}__dinero`} stackId="a" fill={colorsPorCategoria[cat]} name={cat} />,
                     <Bar key={`${cat}-cobee`} dataKey={`${cat}__cobeeBar`} stackId="a" fill={`url(#rayado-cobee-${i})`} name={`${cat} (Cobee)`} legendType="none" />
                   ])}
@@ -502,7 +504,7 @@ const ResumenAnualUsuario = () => {
               )}
 
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2 lg:gap-3 mt-6">
-                {categorias.map(cat => {
+                {categoriasAnio.map(cat => {
                   const total = totalesPorCategoria[cat];
                   const pct = totalGastos > 0 ? ((total / totalGastos) * 100).toFixed(1) : 0;
                   return (
@@ -540,7 +542,7 @@ const ResumenAnualUsuario = () => {
                 <tr className="bg-slate-50 dark:bg-stone-800">
                   <th className={`${thCls} text-left px-3 lg:px-4`}>Mes</th>
                   <th className={thCls}>Ingresos</th>
-                  {categorias.map(cat => (
+                  {categoriasAnio.map(cat => (
                     <th key={cat} className={thCls}>
                       <span className="inline-flex items-center gap-1">
                         <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: colorsPorCategoria[cat] }} />
@@ -566,7 +568,7 @@ const ResumenAnualUsuario = () => {
                           </span>
                         ) : '–'}
                       </td>
-                      {categorias.map(cat => (
+                      {categoriasAnio.map(cat => (
                         <td key={cat} className={`px-2 lg:px-3 py-3 text-right text-xs ${mes[cat] > 0 ? 'text-slate-800 dark:text-slate-200 font-semibold' : 'text-slate-300 dark:text-stone-700'}`}>
                           {mes[cat] > 0 ? `${money(mes[cat])} €` : '–'}
                         </td>
@@ -592,7 +594,7 @@ const ResumenAnualUsuario = () => {
                 <tr className="bg-slate-50 dark:bg-stone-800 border-t-2 border-slate-300 dark:border-stone-600">
                   <td className="px-3 lg:px-4 py-3.5 font-bold text-left text-slate-800 dark:text-slate-100 text-[10px] uppercase tracking-widest">Totales</td>
                   <td className="px-2 lg:px-3 py-3.5 text-right font-bold text-xs text-emerald-600 dark:text-emerald-400">{money(totalIngresos)} €</td>
-                  {categorias.map(cat => (
+                  {categoriasAnio.map(cat => (
                     <td key={cat} className="px-2 lg:px-3 py-3.5 text-right font-bold text-xs text-slate-800 dark:text-slate-100">{money(totalesPorCategoria[cat])} €</td>
                   ))}
                   <td className="px-2 lg:px-3 py-3.5 text-right font-bold text-xs text-red-600 dark:text-red-400">{money(totalGastos)} €</td>

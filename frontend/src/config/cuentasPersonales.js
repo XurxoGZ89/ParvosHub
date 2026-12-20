@@ -6,7 +6,7 @@ export const CUENTAS_COBEE = [COBEE_COMIDA, COBEE_TRANSPORTE];
 
 // Categorías permitidas para gastos pagados con cada subcuenta Cobee
 export const CATEGORIAS_COBEE = {
-  [COBEE_COMIDA]: ['Ocio', 'Alimentación'],
+  [COBEE_COMIDA]: ['Restaurantes', 'Alimentación', 'Ocio'],
   [COBEE_TRANSPORTE]: ['Movilidad']
 };
 

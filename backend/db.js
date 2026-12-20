@@ -328,6 +328,41 @@ async function initDatabase() {
     }
     await pool.query(`UPDATE user_cobee_config SET periodo_v2 = true WHERE periodo_v2 = false AND dia_carga <> 1`);
     console.log('Tablas Cobee listas');
+
+    // Cuenta personal v2: revisión del mes y recurrentes descartados
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS user_meses_revisados (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        mes TEXT NOT NULL,
+        revisado_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, mes)
+      );
+    `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS user_recurrentes_descartados (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        clave TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, clave)
+      );
+    `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS user_duplicados_ignorados (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        clave TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, clave)
+      );
+    `);
+    // Metas conectadas a la hucha: 'hucha' | 'hucha_desde_inicio' | 'manual'
+    await pool.query(`
+      DO $$ BEGIN
+        IF to_regclass('public.user_goals') IS NOT NULL THEN
+          ALTER TABLE user_goals ADD COLUMN IF NOT EXISTS modo_progreso VARCHAR(20) NOT NULL DEFAULT 'hucha';
+        END IF;
+      END $$;
+    `);
+    console.log('Tablas cuenta personal v2 listas');
   } catch (err) {
     console.error('Error al crear tabla:', err.message);
   }
