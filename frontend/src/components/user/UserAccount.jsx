@@ -302,6 +302,7 @@ const UserAccount = () => {
           conCobee={conCobee}
           transporteSegunUso={cobeeConfig?.transporte_modo === 'uso'}
           operaciones={todasLasOperaciones}
+          cargando={datos.cargando && !todasLasOperaciones.length}
           formatAmount={formatAmount}
           onCobee={() => setModalCobee(true)}
           onCuenta={(cuenta) => { setFiltros({ tipo: 'todos', categoria: 'todas', cuenta }); tablaRef.current?.scrollIntoView({ behavior: 'smooth' }); }}

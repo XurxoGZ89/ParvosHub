@@ -65,10 +65,25 @@ const GraficoCobee = ({ ritmo }) => {
 };
 
 const TarjetasResumen = ({
-  r, ahorro, mesIdx, operaciones, cuentasUsuario, conCobee, transporteSegunUso, formatAmount, onCobee, onCuenta
+  r, ahorro, mesIdx, operaciones, cuentasUsuario, conCobee, transporteSegunUso, formatAmount, onCobee, onCuenta, cargando = false
 }) => {
   const [verExplicacion, setVerExplicacion] = useState(false);
   const [barra, setBarra] = useState(null);
+
+  // Mientras llegan los datos, huecos en vez de ceros
+  if (cargando) {
+    return (
+      <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 lg:gap-4 ${conCobee ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`} aria-busy="true">
+        {Array.from({ length: conCobee ? 4 : 3 }).map((_, i) => (
+          <div key={i} className="rounded-2xl border border-slate-200 dark:border-stone-800 p-4 h-56 animate-pulse bg-slate-50 dark:bg-stone-900">
+            <div className="h-4 w-24 rounded bg-slate-200 dark:bg-stone-800" />
+            <div className="h-7 w-32 rounded bg-slate-200 dark:bg-stone-800 mt-4" />
+            <div className="h-3 w-20 rounded bg-slate-200 dark:bg-stone-800 mt-2" />
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   const serieP = r.patrimonioSerie;
   const cambio = serieP.length > 1 ? serieP[serieP.length - 1].valor - serieP[serieP.length - 2].valor : 0;
