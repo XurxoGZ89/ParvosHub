@@ -1,5 +1,5 @@
 const db = require('../db');
-const { ensureCobeeLoads } = require('./cobeeController');
+const { ensureCobeeLoads, sincronizarCargaTransporte } = require('./cobeeController');
 
 // Genera cargas Cobee pendientes sin bloquear la respuesta si algo falla
 const syncCobee = async (userId) => {
@@ -156,6 +156,7 @@ exports.createUserOperation = async (req, res) => {
         [userId, account_name, date, type, amount, description || '', category || '']
       );
 
+      await sincronizarCargaTransporte(userId, result.rows[0]);
       console.log(`Operación personal creada para usuario ${userId}:`, result.rows[0]);
       res.status(201).json(result.rows[0]);
     }
@@ -274,6 +275,7 @@ exports.updateUserOperation = async (req, res) => {
         [account_name, date, type, amount, description || '', category || '', operationId, userId]
       );
 
+      await sincronizarCargaTransporte(userId, result.rows[0]);
       console.log(`Operación ${operationId} actualizada para usuario ${userId}`);
       res.json(result.rows[0]);
     }

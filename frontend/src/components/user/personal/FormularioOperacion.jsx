@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import ConceptoInput from './ConceptoInput';
 import { CATEGORIAS, CATEGORIA_POR_DEFECTO } from '../../../config/categorias';
 import {
+  COBEE_TRANSPORTE,
   CUENTAS_COBEE,
   CATEGORIAS_COBEE,
   esCobee,
@@ -67,6 +68,7 @@ const FormularioOperacion = ({
   cuentasDinero,
   conCobee,
   diaCarga,
+  transporteSegunUso = false,  // Cobee Transporte: la carga se crea sola con cada gasto
   username,
   formatAmount,
   onGuardar,                   // async (payload, { id }) => devuelve la operación creada o null
@@ -150,6 +152,7 @@ const FormularioOperacion = ({
     if (exacta) aplicarSugerencia(exacta, { soloSiNoTocado: true });
   };
 
+  const sinLimite = transporteSegunUso && form.cuenta === COBEE_TRANSPORTE;
   const saldoCobee = esCobee(form.cuenta)
     ? resumenCobeePeriodo(operaciones, form.cuenta, form.fecha, diaCarga).saldo
       + (editando && operacion.account_name === form.cuenta && operacion.type === 'gasto' ? parseFloat(operacion.amount || 0) : 0)
@@ -174,7 +177,7 @@ const FormularioOperacion = ({
     if (!Number.isFinite(cantidad) || cantidad <= 0) { setError('Escribe un importe válido.'); refImporte.current?.focus(); return; }
     if (form.tipo === 'hucha' && esCobee(form.cuenta)) { setError('El saldo Cobee no se puede pasar a la hucha.'); return; }
     if (form.tipo === 'gasto' && esCobee(form.cuenta)) {
-      if (cantidad > saldoCobee + 0.005) { setError(`Saldo Cobee insuficiente (${formatAmount(saldoCobee)} €). Registra la diferencia con ${cuentasDinero[0]}.`); return; }
+      if (!sinLimite && cantidad > saldoCobee + 0.005) { setError(`Saldo Cobee insuficiente (${formatAmount(saldoCobee)} €). Registra la diferencia con ${cuentasDinero[0]}.`); return; }
       if (!CATEGORIAS_COBEE[form.cuenta].includes(form.categoria)) { setError(`Categoría no permitida para ${cuentaLabel(form.cuenta)}.`); return; }
     }
     if (form.tipo === 'retirada-hucha' && form.cuentaOrigen === form.cuentaDestino) { setError('Origen y destino no pueden ser la misma cuenta.'); return; }
@@ -354,7 +357,9 @@ const FormularioOperacion = ({
 
       {esCobee(form.cuenta) && ['gasto', 'ingreso'].includes(form.tipo) && (
         <p className={oscuro ? 'rounded-lg bg-white/15 px-3 py-2 text-[11px] leading-snug' : 'text-[11px] text-purple-600 dark:text-purple-400'}>
-          Saldo disponible: <b>{formatAmount(saldoCobee)} €</b> (hasta el {fechaCorta(periodoCobee(form.fecha, diaCarga).fin)}) · solo {CATEGORIAS_COBEE[form.cuenta].join(' / ')}
+          {sinLimite
+            ? <>Transporte según uso: la carga de Cobee se crea sola por el mismo importe · solo {CATEGORIAS_COBEE[form.cuenta].join(' / ')}</>
+            : <>Saldo disponible: <b>{formatAmount(saldoCobee)} €</b> (hasta el {fechaCorta(periodoCobee(form.fecha, diaCarga).fin)}) · solo {CATEGORIAS_COBEE[form.cuenta].join(' / ')}</>}
         </p>
       )}
 
