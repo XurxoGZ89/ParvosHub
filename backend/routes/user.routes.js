@@ -34,6 +34,8 @@ router.put('/goals/:id', userController.updateUserGoal);
 router.delete('/goals/:id', userController.deleteUserGoal);
 
 // Revisión del mes (cuenta personal v2)
+router.get('/categorias', personalController.getCategoriasConfig);
+router.put('/categorias', personalController.setCategoriasConfig);
 router.get('/revision', personalController.getEstadoRevision);
 router.put('/revision/meses/:mes', personalController.setMesRevisado);
 router.post('/revision/:tipo', personalController.addDecision);

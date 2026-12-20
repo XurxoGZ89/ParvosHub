@@ -25,7 +25,7 @@ export const CATEGORIAS = [
   { nombre: 'Ocio', icon: Ticket, color: 'orange', hex: '#f97316', fija: false },
   { nombre: 'Hogar', icon: HomeIcon, color: 'emerald', hex: '#10b981', fija: false },
   { nombre: 'Movilidad', icon: Car, color: 'blue', hex: '#3b82f6', fija: false },
-  { nombre: 'Salud', icon: HeartPulse, color: 'pink', hex: '#ec4899', fija: false },
+  { nombre: 'Salud & Cuidado', icon: HeartPulse, color: 'pink', hex: '#ec4899', fija: false },
   { nombre: 'Ropa', icon: Shirt, color: 'cyan', hex: '#06b6d4', fija: false },
   { nombre: 'Alquiler', icon: KeyRound, color: 'indigo', hex: '#6366f1', fija: true },
   { nombre: 'Recibos', icon: FileText, color: 'slate', hex: '#64748b', fija: true },
@@ -42,7 +42,15 @@ const porNombre = Object.fromEntries(CATEGORIAS.map(c => [c.nombre, c]));
 // Info de una categoría; las desconocidas (datos antiguos) se tratan como Extra
 export const getCategoria = (nombre) => porNombre[nombre] || { ...porNombre.Extra, nombre: nombre || 'Sin categoría' };
 
-export const esCategoriaFija = (nombre) => !!porNombre[nombre]?.fija;
+// Categorías fijas: por defecto las marcadas arriba; cada usuario puede elegir
+// las suyas (se guardan en el servidor y se cargan al abrir la app).
+export const FIJAS_POR_DEFECTO = CATEGORIAS.filter(c => c.fija).map(c => c.nombre);
+let fijas = new Set(FIJAS_POR_DEFECTO);
+export const setCategoriasFijas = (lista) => {
+  fijas = new Set(Array.isArray(lista) ? lista : FIJAS_POR_DEFECTO);
+};
+export const getCategoriasFijas = () => Array.from(fijas);
+export const esCategoriaFija = (nombre) => fijas.has(nombre);
 export const colorCategoria = (nombre) => getCategoria(nombre).hex;
 
 // Normaliza una categoría guardada a una de la lista (para agrupar en análisis)
@@ -68,6 +76,6 @@ export const CLASES_COLOR = {
 export const REGLAS_CATEGORIA = [
   { categoria: 'Ocio', palabras: ['restaurante', 'restaurant', 'bar ', 'cafe', 'cafeteria', 'menu', 'cena', 'comida fuera', 'burger', 'pizza', 'sushi', 'kebab', 'glovo', 'just eat', 'uber eats', 'tapas', 'brunch', 'vermut', 'cerveza', 'bocadillo', 'mcdonald', 'telepizza', 'dominos', 'foodoo', 'ramen'] },
   { categoria: 'Suscripciones', palabras: ['netflix', 'spotify', 'hbo', 'disney', 'prime video', 'amazon prime', 'youtube', 'icloud', 'apple one', 'apple music', 'chatgpt', 'claude', 'dazn', 'filmin', 'movistar', 'suscripcion', 'patreon', 'xbox', 'playstation plus', 'nintendo online'] },
-  { categoria: 'Salud', palabras: ['farmacia', 'medico', 'dentista', 'fisio', 'optica', 'gafas', 'lentillas', 'gimnasio', 'gym', 'peluqueria', 'barberia', 'psicolog', 'clinica', 'analisis'] },
+  { categoria: 'Salud & Cuidado', palabras: ['farmacia', 'medico', 'dentista', 'fisio', 'optica', 'gafas', 'lentillas', 'gimnasio', 'gym', 'peluqueria', 'barberia', 'psicolog', 'clinica', 'analisis'] },
   { categoria: 'Ropa', palabras: ['ropa', 'zara', 'primark', 'h&m', 'pull&bear', 'pull and bear', 'bershka', 'mango', 'uniqlo', 'shein', 'zapatillas', 'zapatos', 'camiseta', 'pantalon', 'chaqueta', 'abrigo', 'springfield', 'massimo dutti', 'lefties'] }
 ];

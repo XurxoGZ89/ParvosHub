@@ -66,3 +66,15 @@ export const Etiquetas = ({ etiquetas, onClick }) => (
     ))}
   </>
 );
+
+// Interruptor «Fijo» de una categoría (en el editor de presupuesto)
+export const ToggleFijo = ({ activo, onChange, nombre }) => (
+  <button type="button" aria-pressed={activo} onClick={() => onChange(!activo)}
+    title={activo ? 'Fijo: se paga una vez al mes (sin marca de hoy, cuenta entero en la proyección)' : 'Variable: se compara con el día del mes'}
+    aria-label={`${nombre}: ${activo ? 'fijo' : 'variable'}`}
+    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border transition-colors ${activo
+      ? 'bg-slate-700 border-slate-700 text-white dark:bg-slate-200 dark:text-slate-900 dark:border-slate-200'
+      : 'border-slate-300 text-slate-400 dark:border-stone-600'}`}>
+    {activo ? 'Fijo' : 'Variable'}
+  </button>
+);

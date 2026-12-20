@@ -10,6 +10,7 @@ import { esCobee, tieneCobee, getCuentasSaldo, estiloCobee } from '../../config/
 import { evolucionAnual, formatoPct } from '../../config/ahorro';
 import { CATEGORIAS, NOMBRES_CATEGORIAS, CATEGORIA_AJUSTE } from '../../config/categorias';
 import ResumenAnualExtra from './personal/ResumenAnualExtra';
+import useCategoriasFijas from '../../hooks/useCategoriasFijas';
 
 const mesKeys = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
@@ -83,6 +84,7 @@ const ResumenAnualUsuario = () => {
   const [anioSeleccionado, setAnioSeleccionado] = useState(new Date().getFullYear());
   const [aniosDisponibles, setAniosDisponibles] = useState([new Date().getFullYear()]);
   const [cargando, setCargando] = useState(true);
+  const { version: fijasVersion } = useCategoriasFijas();
 
   const cargarOperaciones = useCallback(async () => {
     try {
@@ -447,7 +449,7 @@ const ResumenAnualUsuario = () => {
 
       {/* Comparación con el año anterior, fijos/variables y mapa de calor */}
       {!cargando && (
-        <ResumenAnualExtra operaciones={operaciones} anio={anioSeleccionado} cuentasDinero={cuentasDinero} money={money} mesCorto={mesCorto} />
+        <ResumenAnualExtra key={fijasVersion} operaciones={operaciones} anio={anioSeleccionado} cuentasDinero={cuentasDinero} money={money} mesCorto={mesCorto} />
       )}
 
       {/* Gráfico */}

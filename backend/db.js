@@ -393,6 +393,29 @@ async function initDatabase() {
     } finally {
       client.release();
     }
+    // Categorías fijas elegidas por cada usuario (lista de nombres)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS user_categorias_config (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        fijas JSONB NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    // «Salud» pasa a llamarse «Salud & Cuidado» (movimientos y presupuestos)
+    await pool.query(`UPDATE user_operations SET category = 'Salud & Cuidado' WHERE category = 'Salud'`);
+    await pool.query(`
+      DO $$ BEGIN
+        IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'user_budgets' AND column_name = 'category') THEN
+          UPDATE user_budgets SET category = 'Salud & Cuidado' WHERE category = 'Salud';
+        END IF;
+      END $$;
+    `);
+    // Xurxo: Hogar (aportación a la cuenta común) y Salud & Cuidado son fijos
+    await pool.query(`
+      INSERT INTO user_categorias_config (user_id, fijas)
+      SELECT id, '["Alquiler","Recibos","Suscripciones","Hogar","Salud & Cuidado"]'::jsonb FROM users WHERE username = 'xurxo'
+      ON CONFLICT (user_id) DO NOTHING;
+    `);
     console.log('Tablas cuenta personal v2 listas');
   } catch (err) {
     console.error('Error al crear tabla:', err.message);

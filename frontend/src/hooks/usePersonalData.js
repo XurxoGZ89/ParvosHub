@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../lib/api';
 import { normalizarOps } from '../config/personal';
+import useCategoriasFijas from './useCategoriasFijas';
 
 // Datos de la cuenta personal compartidos por escritorio y móvil.
 // Una sola descarga del historial: el mes se filtra en el navegador
@@ -12,6 +13,7 @@ const usePersonalData = ({ conCobee }) => {
   const [cobeeConfig, setCobeeConfig] = useState(null);
   const [revision, setRevision] = useState({ mesesRevisados: [], recurrentesDescartados: [], duplicadosIgnorados: [] });
   const [cargando, setCargando] = useState(true);
+  const categoriasFijas = useCategoriasFijas();
 
   const recargar = useCallback(async () => {
     const seguro = (p, fallback) => p.then(r => r.data).catch(err => { console.error(err); return fallback; });
@@ -86,6 +88,9 @@ const usePersonalData = ({ conCobee }) => {
   }), []);
 
   return {
+    fijas: categoriasFijas.fijas,
+    fijasVersion: categoriasFijas.version,
+    guardarFijas: categoriasFijas.guardarFijas,
     operaciones, presupuestos, metas, cobeeConfig, setCobeeConfig, revision,
     cargando, recargar, presupuestoDeMes, ...acciones
   };

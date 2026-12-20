@@ -87,7 +87,7 @@ const ResumenAnualExtra = ({ operaciones, anio, cuentasDinero, money, mesCorto }
             {mesesAnio.map((_, m) => <span key={m} className="flex-1 text-center text-[9px] text-slate-400 capitalize">{mesCorto(m).slice(0, 1)}</span>)}
           </div>
           <div className="flex items-center gap-4 mt-3 text-[11px] text-slate-500">
-            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-slate-500" />Fijos (alquiler, recibos, suscripciones)</span>
+            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-slate-500" />Fijos</span>
             <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-purple-400" />Variables</span>
           </div>
         </div>
